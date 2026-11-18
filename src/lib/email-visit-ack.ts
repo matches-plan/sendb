@@ -10,6 +10,7 @@ import {
     visitAckScheduledAt,
     VISIT_ACK_MIN_SECONDS,
 } from "./email-visit-ack-rules";
+import { assignVisitAck, visitAckRule } from "./prospects/visit-ack-link";
 
 export type VisitAckConnection = Awaited<
     ReturnType<typeof queryClient.reserve>
@@ -136,6 +137,9 @@ export async function captureVisitAcknowledgements(
             ? config.ids
             : config.ids.filter((id) => id === options.workspaceId);
     for (const workspaceId of ids) {
+        // 잠재리드 자동화의 「첫 방문 감사」 규칙을 끄면 새 감사 메일을 예약하지 않는다
+        const linked = await visitAckRule(conn, workspaceId);
+        if (linked && !linked.enabled) continue;
         const candidates = await conn<{ org_id: string; session_id: number }[]>`
             SELECT w.org_id,s.id AS session_id FROM workspaces w
             JOIN tracker_sites site ON site.workspace_id=w.id AND site.org_id=w.org_id AND site.is_active=1
@@ -197,6 +201,13 @@ export async function captureVisitAcknowledgements(
                 stats.ignored++;
                 continue;
             }
+            const blocked = input.audience?.unsubscribed
+                ? "unsubscribed"
+                : input.audience?.alreadyConverted
+                  ? "completed"
+                  : null;
+            // 규칙의 비교군이면 감사 메일 없이 후속 중단만 한다 (받은 기업과 똑같이 다뤄야 비교가 맞다)
+            const held = !blocked && linked ? await assignVisitAck(conn, linked, workspaceId, source.record_id, now) : false;
             await registerVisitAck(
                 conn,
                 {
@@ -209,11 +220,7 @@ export async function captureVisitAcknowledgements(
                 },
                 now,
                 visitAckScheduledAt(now, options.random),
-                input.audience?.unsubscribed
-                    ? "unsubscribed"
-                    : input.audience?.alreadyConverted
-                      ? "completed"
-                      : null,
+                blocked ?? (held ? "holdout" : null),
             );
             stats.captured++;
         }

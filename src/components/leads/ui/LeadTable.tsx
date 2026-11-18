@@ -195,7 +195,7 @@ export function LeadTable({
                                 <>
                                     <th className={HEAD}>요청사항</th>
                                     <th className={HEAD}>최근 댓글</th>
-                                    <th className={HEAD}>유입경로</th>
+                                    <th className={HEAD}>유입경로 · 이벤트</th>
                                 </>
                             )}
                             {!hideStatus && <th className={HEAD}>대응상태</th>}
@@ -299,6 +299,11 @@ export function LeadTable({
                                                 <p className="mt-1 truncate text-xs text-muted-foreground" title={inboxNames.get(record.partitionId)}>
                                                     {inboxNames.get(record.partitionId)}
                                                 </p>
+                                            )}
+                                            {lead.event && (
+                                                <span className="mt-1 block truncate rounded bg-violet-50 px-1.5 py-0.5 text-[11px] text-violet-700 dark:bg-violet-950/40 dark:text-violet-300" title={`이벤트: ${lead.event}`}>
+                                                    이벤트 · {lead.event}
+                                                </span>
                                             )}
                                         </td>
                                             </>

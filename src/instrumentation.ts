@@ -43,6 +43,8 @@ export async function register() {
         startCustomerReplyNotificationScheduler();
         const { startWorkflowScheduler } = await import("@/lib/customer-workflows/worker");
         startWorkflowScheduler();
+        const { startProspectScheduler } = await import("@/lib/prospects/scheduler");
+        startProspectScheduler();
         const { startGoogleMailScheduler } = await import("@/lib/inbox-email/google-worker");
         startGoogleMailScheduler();
         const {startOperationsScheduler}=await import("@/lib/inbox-operations/worker");

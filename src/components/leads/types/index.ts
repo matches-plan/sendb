@@ -21,4 +21,6 @@ export interface LeadSummary {
     email: string;
     request: string;
     status: string;
+    /** 잠재리드 혜택 (이벤트 칸) */
+    event: string;
 }

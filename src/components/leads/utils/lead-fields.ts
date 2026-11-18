@@ -13,6 +13,7 @@ export const STATUS_KEY = "status";
 /** 웹폼 유입 추적·메타 리드 광고가 자동으로 채우는 칸 (src/lib/attribution, meta-lead-record) */
 export const AUTO_FILLED_KEYS = new Set(["campaignName", "adName"]);
 const SOURCE_KEYS = ["source"];
+const EVENT_KEYS = ["event"];
 
 /** 리드 추가 창의 기본 항목 — 파티션에 같은 뜻의 칸이 있으면 그 key를 쓴다 */
 export const BASE_SLOTS = [
@@ -132,6 +133,8 @@ export function summarizeLead(record: LeadRecord, fields: FieldDefinition[]): Le
         email: pick(data, withBasic(found.email, EMAIL_KEYS)),
         request: pick(data, requestKeys(fields)),
         status: text(data[STATUS_KEY]),
+        // 잠재리드 자동 메일로 받은 혜택 (기본 칸 「이벤트」)
+        event: pick(data, [...EVENT_KEYS, ...fields.filter((f) => f.label.trim() === "이벤트").map((f) => f.key)]),
     };
 }
 

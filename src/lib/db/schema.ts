@@ -59,6 +59,7 @@ export * from "./customer-import-files-schema";
 export * from "./customer-access-schema";
 export * from "./customer-records-schema";
 export * from "./inbox-collaboration-schema";
+export * from "./prospect-schema";
 
 // timestamptz 헬퍼
 const timestamptz = (name: string) => timestamp(name, { withTimezone: true });

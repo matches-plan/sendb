@@ -46,6 +46,7 @@ const TRIGGER_TYPE_MAP: Record<string, { label: string; variant: "default" | "se
     ai_auto: { label: "AI 자동", variant: "default" },
     ai_followup: { label: "후속발송", variant: "secondary" },
     visit_ack: { label: "방문 감사", variant: "secondary" },
+    prospect: { label: "잠재리드", variant: "secondary" },
     // 템플릿 후속·AI 후속 테스트 발송이 남기는 값 (발송 이력 표와 같은 이름)
     followup: { label: "템플릿 후속", variant: "secondary" },
     test_followup: { label: "후속 테스트", variant: "outline" },

@@ -27,6 +27,8 @@ const BASE_FIELDS: Array<{
     { keys: ["email"], role: "email", add: { key: "email", label: "이메일", fieldType: "email" } },
     { keys: ["note", "memo"], labels: ["요청사항", "문의 내용", "문의내용"], add: { key: "note", label: "요청사항", fieldType: "textarea" } },
     { keys: ["source"], add: { key: "source", label: "유입경로", fieldType: "text" } },
+    // 잠재리드 자동 메일로 받은 혜택 (예: 20% 할인) — 신청하면 자동으로 적힌다
+    { keys: ["event"], labels: ["이벤트"], add: { key: "event", label: "이벤트", fieldType: "text" } },
 ];
 
 /** 영업관리 칸 — 모든 사업이 같은 칸을 쓴다 (상태·요청사항·유입경로 없음) */

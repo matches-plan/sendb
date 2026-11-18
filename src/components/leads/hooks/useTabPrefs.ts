@@ -13,6 +13,7 @@ export const TAB_GROUPS = {
     leads: ["leads", "lead-stats"],
     sales: ["sales"],
     customer: ["customer-contacts", "inbox"],
+    prospects: ["prospects"],
 } as const;
 export type TabGroup = keyof typeof TAB_GROUPS;
 
