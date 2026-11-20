@@ -23,6 +23,7 @@ import {
 import { OrgSwitcher } from "@/components/OrgSwitcher";
 
 import { navGroups, navItems, bottomNavItems, type NavItem } from "./navigation";
+import { useDueCalls } from "@/components/prospects/hooks/useProspects";
 
 function NavLinks({
     collapsed,
@@ -33,8 +34,10 @@ function NavLinks({
 }) {
     const pathname = usePathname();
     const { user } = useSession();
+    const dueCalls = useDueCalls().total;
 
     function renderItem(item: NavItem) {
+        const badge = item.badge === "dueCalls" ? dueCalls : 0;
         const isActive =
             item.href === "/"
                 ? pathname === "/"
@@ -58,6 +61,9 @@ function NavLinks({
                 )}
                 <item.icon className="h-4 w-4 shrink-0" />
                 {!collapsed && item.label}
+                {badge > 0 && (collapsed
+                    ? <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-destructive" />
+                    : <span className="ml-auto min-w-5 rounded-full bg-destructive px-1.5 text-center text-[11px] font-semibold leading-5 text-white tabular-nums">{badge > 99 ? "99+" : badge}</span>)}
             </Link>
         );
 

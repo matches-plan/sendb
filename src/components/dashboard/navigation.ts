@@ -1,6 +1,7 @@
-import { Home, Table2, MessageSquare, MessageCircle, Mail, Package, FileText, FileSignature, CreditCard, Layers, History, Activity, Users, BarChart3, TrendingUp, Briefcase, ListTodo, Contact, Settings, Store, UserSearch, FlaskConical, Workflow } from "lucide-react";
+import { Home, Table2, MessageSquare, MessageCircle, Mail, Package, FileText, FileSignature, CreditCard, Layers, History, Activity, Users, BarChart3, TrendingUp, Briefcase, ListTodo, Contact, Settings, Store, FlaskConical, PhoneCall, Workflow } from "lucide-react";
 
-export type NavItem = { href: string; label: string; icon: typeof Home };
+/** badge: 메뉴 옆 빨간 숫자 (dueCalls = 오늘까지 할 전화) */
+export type NavItem = { href: string; label: string; icon: typeof Home; badge?: "dueCalls" };
 
 /** 사이드바 메뉴 묶음 (genius-hub-erp처럼 그룹 제목 + 메뉴). group이 없으면 제목 없이 */
 export const navGroups: Array<{ group?: string; items: NavItem[] }> = [
@@ -19,7 +20,7 @@ export const navGroups: Array<{ group?: string; items: NavItem[] }> = [
     {
         group: "잠재리드",
         items: [
-            { href: "/leadgen/prospects", label: "잠재리드", icon: UserSearch },
+            { href: "/leadgen/prospects", label: "전화ToDo", icon: PhoneCall, badge: "dueCalls" },
             { href: "/leadgen/prospects/automation", label: "잠재리드 자동화", icon: Workflow },
             { href: "/leadgen/prospects/analysis", label: "잠재리드 분석", icon: BarChart3 },
         ],

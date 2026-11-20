@@ -73,22 +73,44 @@ export const prospectRuleRuns = pgTable("prospect_rule_runs", {
     index("prospect_rule_runs_waiting_idx").on(t.workspaceId, t.status),
 ]);
 
-/** 기업별 상태 — AI가 찾은 번호, 처리 상태, 자동 연락 멈춤 */
+/** 기업별 상태 — AI가 찾은 번호, 자동 연락 멈춤, 리드관리로 옮긴 리드 */
 export const prospectStates = pgTable("prospect_states", {
     workspaceId: workspace(),
     recordId: integer("record_id").references(() => records.id, { onDelete: "cascade" }).notNull(),
     orgId: org(),
     phone: text("phone"),
     phoneSource: text("phone_source"),
-    /** found | not_found */
+    /** found | not_found | manual */
     phoneStatus: text("phone_status"),
     phoneCheckedAt: at("phone_checked_at"),
-    followup: text("followup").default("new").notNull(),
-    dueAt: at("due_at"),
-    note: text("note").default("").notNull(),
-    /** 전화 규칙이 넣은 통화 스크립트 */
-    callScript: text("call_script"),
     paused: boolean("paused").default(false).notNull(),
+    leadRecordId: integer("lead_record_id").references(() => records.id, { onDelete: "set null" }),
+    movedAt: at("moved_at"),
+    movedByName: text("moved_by_name"),
     updatedByName: text("updated_by_name"),
     updatedAt: at("updated_at").defaultNow().notNull(),
 }, (t) => [primaryKey({ columns: [t.workspaceId, t.recordId] })]);
+
+/** 전화ToDo — 전화 한 건. status: todo | done | canceled, result: CALL_RESULTS */
+export const prospectCalls = pgTable("prospect_calls", {
+    id: serial("id").primaryKey(),
+    orgId: org(),
+    workspaceId: workspace(),
+    recordId: integer("record_id").references(() => records.id, { onDelete: "cascade" }).notNull(),
+    ruleId: integer("rule_id").references(() => prospectRules.id, { onDelete: "set null" }),
+    runId: integer("run_id").references(() => prospectRuleRuns.id, { onDelete: "set null" }),
+    dueAt: at("due_at").notNull(),
+    script: text("script").default("").notNull(),
+    status: text("status").default("todo").notNull(),
+    result: text("result"),
+    /** 완료할 때 남긴 통화 댓글 (memos) */
+    memoId: integer("memo_id"),
+    doneAt: at("done_at"),
+    doneBy: uuid("done_by"),
+    doneByName: text("done_by_name"),
+    createdByName: text("created_by_name"),
+    createdAt: at("created_at").defaultNow().notNull(),
+}, (t) => [
+    index("prospect_calls_workspace_idx").on(t.workspaceId, t.status, t.dueAt),
+    index("prospect_calls_record_idx").on(t.workspaceId, t.recordId),
+]);

@@ -16,7 +16,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogContent, AlertDialogDescript
 import { SettingsSection } from "@/components/inbox/ui/SettingsSection";
 import { VERDICT_LABELS, definitionText } from "@/lib/prospects/rules";
 import { cn } from "@/lib/utils";
-import { useProspectRules, useProspects } from "../hooks/useProspects";
+import { useProspectPages, useProspectRules } from "../hooks/useProspects";
 import { deleteProspectRule, reorderProspectRules, saveProspectSettings, toggleProspectRule } from "../api";
 import type { ProspectBenefit, ProspectRule, ProspectRuleInput } from "../types";
 import { ProspectShell } from "./ProspectShell";
@@ -53,7 +53,7 @@ function Automation({ workspaceId, editing, setEditing, recommending, setRecomme
     workspaceId: number; editing: Editing; setEditing: (e: Editing) => void; recommending: boolean; setRecommending: (v: boolean) => void;
 }) {
     const { rules, settings, visitAckSample, isLoading, error, mutate } = useProspectRules(workspaceId);
-    const list = useProspects(workspaceId);
+    const pages = useProspectPages(workspaceId);
     const { confirm, confirmationDialog } = useAsyncConfirm();
     const enabling = useEnableConfirm(workspaceId, settings?.benefits ?? [], () => void mutate());
     const [blocked, setBlocked] = useState<ProspectRule | null>(null);
@@ -131,7 +131,7 @@ function Automation({ workspaceId, editing, setEditing, recommending, setRecomme
                 lockedBy={editingRule && !editingRule.canControl ? editingRule.enabledByName ?? "다른 사람" : null}
                 hasResults={!!editingRule?.startedAt}
                 initial={editingInput}
-                pages={list.data?.pages}
+                pages={pages}
                 benefits={settings.benefits}
                 onSaved={() => void mutate()}
                 onCreated={(rule) => setAdded([rule.id])}
@@ -230,7 +230,6 @@ function Benefits({ workspaceId, benefits, rules, onSaved }: { workspaceId: numb
     const [adding, setAdding] = useState(false);
     const [draft, setDraft] = useState("");
     const [busy, setBusy] = useState(false);
-    const { confirm, confirmationDialog } = useAsyncConfirm();
     const usedBy = (id: string) => rules.filter((r) => r.definition.actions.some((a) => (a.type === "email" || a.type === "aiEmail") && a.benefitId === id));
     const save = async (next: ProspectBenefit[]) => {
         setBusy(true);
@@ -251,16 +250,12 @@ function Benefits({ workspaceId, benefits, rules, onSaved }: { workspaceId: numb
         setAdding(false);
         void save([...items, { id: Math.random().toString(36).slice(2, 10), text }]);
     };
+    const [blocked, setBlocked] = useState<{ benefit: ProspectBenefit; rules: ProspectRule[] } | null>(null);
+    // 규칙에 연결된 혜택은 지우지 않는다 — 그 규칙에서 연결을 먼저 빼게 알린다
     const remove = (b: ProspectBenefit) => {
         const used = usedBy(b.id);
-        if (!used.length) return void save(items.filter((x) => x.id !== b.id));
-        confirm({
-            title: `「${b.text}」 혜택을 지울까요?`,
-            description: `${used.map((r) => r.name).join(", ")} 규칙 메일에서 쓰고 있어요. 지우면 그 규칙은 혜택을 다시 고를 때까지 메일을 보내지 않아요.`,
-            confirmLabel: "삭제",
-            confirmVariant: "destructive",
-            onConfirm: () => save(items.filter((x) => x.id !== b.id)),
-        });
+        if (used.length) return setBlocked({ benefit: b, rules: used });
+        void save(items.filter((x) => x.id !== b.id));
     };
     const input = (
         <div className="flex gap-2">
@@ -311,7 +306,17 @@ function Benefits({ workspaceId, benefits, rules, onSaved }: { workspaceId: numb
                     {adding && input}
                 </div>
             )}
-            {confirmationDialog}
+            <AlertDialog open={blocked !== null} onOpenChange={(o) => { if (!o) setBlocked(null); }}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>지울 수 없는 혜택이에요</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            「{blocked?.benefit.text}」은 {blocked?.rules.map((r) => `「${r.name}」`).join(", ")} 규칙에서 쓰고 있어요. 그 규칙에서 혜택 연결을 먼저 빼 주세요.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter><AlertDialogAction>확인</AlertDialogAction></AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         </SettingsSection>
     );
 }

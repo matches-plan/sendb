@@ -1,7 +1,7 @@
 /** 판정이 난 규칙에 AI 가설 판단을 붙인다 (엔진이 판정을 바꿀 때·사람이 다시 받을 때) */
 import { queryClient } from "../db";
 import { reviewHypothesis } from "./ai-design";
-import { computeResults } from "./results";
+import { computeResults, isCallRule } from "./results";
 import { definitionText, resolveSettings, type ProspectDefinition } from "./rules";
 
 type Conn = typeof queryClient | Awaited<ReturnType<typeof queryClient.reserve>>;
@@ -14,7 +14,7 @@ export async function refreshReview(conn: Conn, orgId: string, ruleId: number, u
     const definition = typeof rule.definition === "string" ? (JSON.parse(rule.definition) as ProspectDefinition) : rule.definition;
     const [saved] = await conn<{ settings: unknown }[]>`SELECT settings FROM prospect_settings WHERE workspace_id = ${rule.workspace_id}`;
     const settings = resolveSettings(saved ? (typeof saved.settings === "string" ? JSON.parse(saved.settings) : saved.settings) : null);
-    const [result] = await computeResults(conn, { orgId, workspaceId: rule.workspace_id, rules: [{ id: rule.id, startedAt: rule.started_at, verdict: rule.verdict }] });
+    const [result] = await computeResults(conn, { orgId, workspaceId: rule.workspace_id, rules: [{ id: rule.id, startedAt: rule.started_at, verdict: rule.verdict, callOnly: isCallRule(definition) }] });
     const text = definitionText(definition, settings.benefits);
     const review = await reviewHypothesis(orgId, userId, {
         name: rule.name, hypothesis: rule.hypothesis, conditions: text.conditions, actions: text.actions, verdict: rule.verdict,

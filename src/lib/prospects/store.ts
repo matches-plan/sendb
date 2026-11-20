@@ -25,8 +25,21 @@ export async function getSettings(workspaceId: number): Promise<ProspectSettings
     return resolveSettings(row?.settings);
 }
 
+/** 혜택을 쓰는 규칙 이름 (지운 규칙 제외) */
+export async function rulesUsingBenefit(workspaceId: number, benefitId: string) {
+    const rules = await listRules(workspaceId);
+    return rules.filter((r) => r.definition.actions.some((a) => (a.type === "email" || a.type === "aiEmail") && a.benefitId === benefitId)).map((r) => r.name);
+}
+
 export async function saveSettings(orgId: string, workspaceId: number, input: unknown): Promise<ProspectSettings> {
     const settings = settingsSchema.parse(input);
+    // 규칙에 연결된 혜택은 지울 수 없다 — 그 규칙에서 연결을 먼저 뺀다
+    const kept = new Set(settings.benefits.map((b) => b.id));
+    for (const b of (await getSettings(workspaceId)).benefits) {
+        if (kept.has(b.id)) continue;
+        const used = await rulesUsingBenefit(workspaceId, b.id);
+        if (used.length) throw new ProspectRuleError(`「${b.text}」은 ${used.map((n) => `「${n}」`).join(", ")} 규칙에서 쓰고 있어 지울 수 없어요. 그 규칙에서 혜택 연결을 먼저 빼 주세요.`);
+    }
     await db.insert(prospectSettings).values({ orgId, workspaceId, settings }).onConflictDoUpdate({
         target: prospectSettings.workspaceId,
         set: { settings, updatedAt: new Date() },
@@ -168,7 +181,7 @@ export async function listStates(workspaceId: number) {
 }
 
 export async function saveState(orgId: string, workspaceId: number, recordId: number, patch: Partial<Pick<ProspectState,
-    "phone" | "phoneSource" | "phoneStatus" | "phoneCheckedAt" | "followup" | "dueAt" | "note" | "callScript" | "paused" | "updatedByName">>) {
+    "phone" | "phoneSource" | "phoneStatus" | "phoneCheckedAt" | "paused" | "leadRecordId" | "movedAt" | "movedByName" | "updatedByName">>) {
     const [row] = await db.insert(prospectStates).values({ orgId, workspaceId, recordId, ...patch })
         .onConflictDoUpdate({ target: [prospectStates.workspaceId, prospectStates.recordId], set: { ...patch, updatedAt: new Date() } })
         .returning();

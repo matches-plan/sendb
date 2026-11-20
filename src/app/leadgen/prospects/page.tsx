@@ -1,12 +1,12 @@
 "use client";
 
 import WorkspaceLayout from "@/components/layouts/WorkspaceLayout";
-import { ProspectsPage } from "@/components/prospects/ui/ProspectsPage";
+import { CallTodoPage } from "@/components/prospects/ui/CallTodoPage";
 
-export default function LeadgenProspectsRoute() {
+export default function LeadgenProspectCallsRoute() {
     return (
         <WorkspaceLayout>
-            <ProspectsPage />
+            <CallTodoPage />
         </WorkspaceLayout>
     );
 }

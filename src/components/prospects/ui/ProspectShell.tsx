@@ -7,7 +7,9 @@ import { useLeadgenWorkspaces } from "@/components/leadgen/hooks/useLeadgenWorks
 import { useFirstTab } from "@/components/leads/hooks/useFirstTab";
 
 /** 잠재리드 화면 공통 — 맨 위 사업부 탭(?ws=), 제목 줄, 본문 */
-export function ProspectShell({ title, right, children }: { title: string; right?: (workspaceId: number) => ReactNode; children: (workspaceId: number) => ReactNode }) {
+export function ProspectShell({ title, right, counts, children }: {
+    title: string; right?: (workspaceId: number) => ReactNode; counts?: Record<number, number>; children: (workspaceId: number) => ReactNode;
+}) {
     const params = useSearchParams();
     const router = useRouter();
     const pathname = usePathname();
@@ -22,7 +24,7 @@ export function ProspectShell({ title, right, children }: { title: string; right
     };
     return (
         <div className="flex min-h-0 flex-1 flex-col">
-            <LeadWorkspaceTabs value={workspaceId} onChange={select} items={tabs.items} loading={tabs.isLoading} prefKey="prospects" />
+            <LeadWorkspaceTabs value={workspaceId} onChange={select} items={tabs.items} loading={tabs.isLoading} prefKey="prospects" counts={counts} />
             <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin">
                 <div className="space-y-4 px-8 py-4">
                     <div className="flex flex-wrap items-center justify-between gap-3">

@@ -2,67 +2,27 @@
 import { queryClient } from "../db";
 import { loadProspects } from "./profiles";
 import { definitionMatches, definitionText, type ProspectDefinition, type ProspectProfile } from "./rules";
-import { getSettings, listRules, listStates } from "./store";
-import { computeResults } from "./results";
+import { getSettings } from "./store";
+import { computeResults, isCallRule } from "./results";
 import { PROSPECT_WINDOW_DAYS } from "./engine";
 
 const DAY_MS = 86_400_000;
 const sinceOf = (now: Date) => new Date(now.getTime() - PROSPECT_WINDOW_DAYS * DAY_MS);
 
-export interface ProspectRow extends Omit<ProspectProfile, "visitTimes" | "pages"> {
-    topPages: { path: string; title: string; views: number }[];
-    paths: string[];
-    phone: string;
-    phoneByAi: boolean;
-    phoneStatus: string | null;
-    followup: string;
-    dueAt: string | null;
-    paused: boolean;
-    pending: string[];
-    ruleIds: number[];
-}
-
-export async function prospectList(orgId: string, workspaceId: number, now = new Date()) {
-    const [settings, profiles, states, rules, runs] = await Promise.all([
-        getSettings(workspaceId),
-        loadProspects(queryClient, { orgId, workspaceId, since: sinceOf(now), now }),
-        listStates(workspaceId),
-        listRules(workspaceId),
-        queryClient<{ rule_id: number; record_id: number; status: string; arm: string }[]>`SELECT rule_id, record_id, status, arm FROM prospect_rule_runs WHERE workspace_id = ${workspaceId} AND org_id = ${orgId}`,
-    ]);
-    const stateOf = new Map(states.map((s) => [s.recordId, s]));
-    const ruleName = new Map(rules.map((r) => [r.id, r.name]));
-    const rows: ProspectRow[] = profiles.map((p) => {
-        const s = stateOf.get(p.recordId);
-        const mine = runs.filter((r) => r.record_id === p.recordId);
-        const { visitTimes: _v, pages, ...rest } = p;
-        return {
-            ...rest,
-            topPages: pages.filter((x) => !x.path.startsWith("#")).slice(0, 3),
-            paths: pages.map((x) => x.path),
-            phone: p.recordPhone || s?.phone || "",
-            phoneByAi: !p.recordPhone && !!s?.phone,
-            phoneStatus: s?.phoneStatus ?? null,
-            followup: s?.followup ?? "new",
-            dueAt: s?.dueAt ? new Date(s.dueAt).toISOString() : null,
-            paused: s?.paused ?? false,
-            pending: mine.filter((r) => r.status === "waiting").map((r) => ruleName.get(r.rule_id) ?? "").filter(Boolean),
-            ruleIds: mine.filter((r) => r.arm === "treat" && r.status !== "skipped").map((r) => r.rule_id),
-        };
-    });
-    // 많이 본 페이지 (필터 고르기용)
-    const pageCount = new Map<string, { path: string; title: string; prospects: number }>();
+/** AI 추천에 줄 요약 — 아직 신청 안 한 기업 수·재방문·잠잠한 기업, 많이 본 페이지 */
+export async function prospectOverview(orgId: string, workspaceId: number, now = new Date()) {
+    const profiles = await loadProspects(queryClient, { orgId, workspaceId, since: sinceOf(now), now });
+    const open = profiles.filter((p) => !p.appliedAt);
+    const idleSince = now.getTime() - 30 * DAY_MS;
+    const pageCount = new Map<string, { path: string; title: string; views: number }>();
     for (const p of profiles) for (const page of p.pages) {
-        const cur = pageCount.get(page.path) ?? { path: page.path, title: page.title, prospects: 0 };
-        cur.prospects++;
+        const cur = pageCount.get(page.path) ?? { path: page.path, title: page.title, views: 0 };
+        cur.views++;
         pageCount.set(page.path, cur);
     }
     return {
-        asOf: now.toISOString(),
-        settings,
-        rows,
-        rules: rules.map((r) => ({ id: r.id, name: r.name, enabled: r.enabled })),
-        pages: [...pageCount.values()].sort((a, b) => b.prospects - a.prospects).slice(0, 40),
+        stats: { total: open.length, repeat: open.filter((p) => p.visits >= 2).length, idle: open.filter((p) => Date.parse(p.lastVisitAt) < idleSince).length },
+        topPages: [...pageCount.values()].sort((a, b) => b.views - a.views).slice(0, 40),
     };
 }
 
@@ -89,9 +49,12 @@ export async function prospectDetail(orgId: string, workspaceId: number, recordI
                 EXISTS (SELECT 1 FROM email_open_logs o WHERE o.send_log_id = l.id AND o.is_machine = false) AS opened,
                 EXISTS (SELECT 1 FROM email_click_logs c WHERE c.send_log_id = l.id AND c.is_bot = false) AS clicked
             FROM email_send_logs l WHERE l.org_id = ${orgId} AND l.record_id = ${recordId} ORDER BY l.sent_at DESC NULLS LAST LIMIT 30`,
-        queryClient<{ phone: string | null; phone_source: string | null; phone_status: string | null; followup: string; due_at: Date | null; note: string; call_script: string | null; paused: boolean; updated_by_name: string | null; updated_at: Date }[]>`
-            SELECT phone, phone_source, phone_status, followup, due_at, note, call_script, paused, updated_by_name, updated_at FROM prospect_states WHERE workspace_id = ${workspaceId} AND record_id = ${recordId}`,
+        queryClient<{ phone: string | null; phone_source: string | null; phone_status: string | null; paused: boolean; lead_record_id: number | null; moved_at: Date | null; moved_by_name: string | null }[]>`
+            SELECT phone, phone_source, phone_status, paused, lead_record_id, moved_at, moved_by_name FROM prospect_states WHERE workspace_id = ${workspaceId} AND record_id = ${recordId}`,
     ]);
+    const calls = await queryClient<{ id: number; status: string; due_at: Date; script: string; result: string | null; done_at: Date | null; done_by_name: string | null; rule_name: string | null }[]>`
+        SELECT c.id, c.status, c.due_at, c.script, c.result, c.done_at, c.done_by_name, r.name AS rule_name FROM prospect_calls c LEFT JOIN prospect_rules r ON r.id = c.rule_id
+        WHERE c.workspace_id = ${workspaceId} AND c.record_id = ${recordId} AND c.status <> 'canceled' ORDER BY c.due_at DESC, c.id DESC`;
     const parse = <T,>(v: T | string): T => (typeof v === "string" ? JSON.parse(v) : v);
     return {
         profile,
@@ -99,10 +62,13 @@ export async function prospectDetail(orgId: string, workspaceId: number, recordI
         runs: runs.map((r) => ({ id: r.id, ruleId: r.rule_id, name: r.name, arm: r.arm, status: r.status, matchedAt: new Date(r.matched_at).toISOString(), doneAt: r.done_at ? new Date(r.done_at).toISOString() : null, detail: parse(r.detail) })),
         emails: emails.map((e) => ({ id: e.id, subject: e.subject ?? "", sentAt: e.sent_at ? new Date(e.sent_at).toISOString() : null, status: e.status, auto: e.trigger_type === "prospect", opened: e.opened, clicked: e.clicked })),
         state: state ? {
-            phone: state.phone, phoneSource: state.phone_source, phoneStatus: state.phone_status, followup: state.followup,
-            dueAt: state.due_at ? new Date(state.due_at).toISOString() : null, note: state.note, callScript: state.call_script, paused: state.paused,
-            updatedBy: state.updated_by_name, updatedAt: new Date(state.updated_at).toISOString(),
+            phone: state.phone, phoneSource: state.phone_source, phoneStatus: state.phone_status, paused: state.paused,
+            leadRecordId: state.lead_record_id, movedAt: state.moved_at ? new Date(state.moved_at).toISOString() : null, movedBy: state.moved_by_name,
         } : null,
+        calls: calls.map((c) => ({
+            id: c.id, status: c.status, dueAt: new Date(c.due_at).toISOString(), script: c.script, result: c.result,
+            doneAt: c.done_at ? new Date(c.done_at).toISOString() : null, doneByName: c.done_by_name, ruleName: c.rule_name,
+        })),
     };
 }
 
@@ -130,7 +96,7 @@ export async function ruleResults(orgId: string, workspaceId: number, now = new 
         FROM prospect_rules WHERE workspace_id = ${workspaceId} AND org_id = ${orgId} AND deleted_at IS NULL ORDER BY enabled DESC, sort_order, id DESC`;
     const settings = await getSettings(workspaceId);
     const parsed = rules.map((r) => ({ ...r, definition: typeof r.definition === "string" ? (JSON.parse(r.definition) as ProspectDefinition) : r.definition }));
-    const results = await computeResults(queryClient, { orgId, workspaceId, now, rules: parsed.map((r) => ({ id: r.id, startedAt: r.started_at, verdict: r.verdict })) });
+    const results = await computeResults(queryClient, { orgId, workspaceId, now, rules: parsed.map((r) => ({ id: r.id, startedAt: r.started_at, verdict: r.verdict, callOnly: isCallRule(r.definition) })) });
     return parsed.map((r) => {
         const res = results.find((x) => x.ruleId === r.id)!;
         return {

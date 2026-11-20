@@ -7,14 +7,11 @@
  */
 import { queryClient } from "../db";
 import { EMAIL_TRIM_CHARS } from "../deep-visitor-alert-rules";
-import { journeyAlertConfig } from "../customer-journey-alert-config";
-import { postGoogleChatText } from "../google-chat";
 import { loadProspects } from "./profiles";
 import { businessDueAt, definitionMatches, matchedSince, fillVariables, isBusinessTime, resolveSettings, textToHtml, type ProspectAction, type ProspectDefinition, type ProspectProfile, type ProspectSettings } from "./rules";
 import { sendProspectEmail, PROSPECT_TRIGGER } from "./send";
 import { findCompanyPhone } from "./phone";
-import { saveState } from "./store";
-import { computeResults } from "./results";
+import { computeResults, isCallRule } from "./results";
 import { REVIEWABLE, refreshReview } from "./review";
 import { writeProspectEmail } from "./ai-design";
 
@@ -124,7 +121,7 @@ async function runWorkspace(conn: Conn, orgId: string, workspaceId: number, opts
         let blocked: string | null = null, deferred = false, sendLogId: number | null = null, benefit: string | null = (detail.benefit as string | undefined) ?? null;
         for (const [i, action] of rule.definition.actions.entries()) {
             if (done.has(i)) continue;
-            const r = await runAction(conn, action, { orgId, workspaceId, rule, profile: p, settings, now, dryRun: !!opts.dryRun });
+            const r = await runAction(conn, action, { orgId, workspaceId, rule, runId: run.id, profile: p, settings, now, dryRun: !!opts.dryRun });
             if (r.kind === "blocked") { blocked = r.reason; break; }
             if (r.kind === "deferred") { deferred = true; notes.push(r.reason); break; }
             done.add(i);
@@ -156,7 +153,7 @@ async function runWorkspace(conn: Conn, orgId: string, workspaceId: number, opts
 
     // 4) 판정 갱신 — 판정이 나면 비교군을 10%로 줄여 효과가 유지되는지 계속 본다
     const started = rules.filter((r) => r.started_at);
-    const results = await computeResults(conn, { orgId, workspaceId, now, rules: started.map((r) => ({ id: r.id, startedAt: r.started_at, verdict: r.verdict })) });
+    const results = await computeResults(conn, { orgId, workspaceId, now, rules: started.map((r) => ({ id: r.id, startedAt: r.started_at, verdict: r.verdict, callOnly: isCallRule(r.definition) })) });
     for (const res of results) {
         const rule = started.find((r) => r.id === res.ruleId)!;
         if (res.verdict === rule.verdict) continue;
@@ -191,7 +188,7 @@ type ActionResult =
     | { kind: "deferred"; reason: string };
 
 async function runAction(conn: Conn, action: ProspectAction, ctx: {
-    orgId: string; workspaceId: number; rule: RuleRow & { definition: ProspectDefinition }; profile: ProspectProfile; settings: ProspectSettings; now: Date; dryRun: boolean;
+    orgId: string; workspaceId: number; rule: RuleRow & { definition: ProspectDefinition }; runId: number; profile: ProspectProfile; settings: ProspectSettings; now: Date; dryRun: boolean;
 }): Promise<ActionResult> {
     const { profile: p } = ctx;
     const send = async (subject: string, html: string, benefit?: string): Promise<ActionResult> => {
@@ -230,32 +227,14 @@ async function runAction(conn: Conn, action: ProspectAction, ctx: {
                 const found = await findCompanyPhone(ctx.orgId, p, null).catch(() => null);
                 if (found?.found) phone = found.phone;
             }
-            const dueAt = businessDueAt(ctx.now, action.dueDays);
-            const script = fillVariables(action.script, p);
-            await saveState(ctx.orgId, ctx.workspaceId, p.recordId, { followup: "planned", dueAt, callScript: script || null, updatedByName: "자동 규칙" });
-            // 전화할 곳이 생기면 구글 챗으로도 알린다 (번호·기한·바로 가기)
-            const webhook = journeyAlertConfig(process.env).routes[ctx.workspaceId];
-            if (webhook && !ctx.dryRun) {
-                const base = process.env.NEXT_PUBLIC_BASE_URL ?? "https://sendb.kr";
-                await postGoogleChatText(webhook, [
-                    `[잠재리드 전화] ${p.company || "회사 정보 없음"} · ${p.person || p.email}`,
-                    `번호: ${phone || "못 찾음 — 직접 확인"} · 기한: ${dueAt.toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric" })} · 규칙: ${ctx.rule.name}`,
-                    `${base}/leadgen/prospects?ws=${ctx.workspaceId}&record=${p.recordId}`,
-                ].join("\n")).catch(() => null);
-            }
-            return { kind: "ok", note: phone ? `전화할 곳 (${phone})` : "전화할 곳 (번호 없음)" };
-        }
-        case "notify": {
-            const webhook = journeyAlertConfig(process.env).routes[ctx.workspaceId];
-            if (!webhook || ctx.dryRun) return { kind: "ok", note: webhook ? "알림(시험)" : "알림 받을 스페이스 없음" };
-            const base = process.env.NEXT_PUBLIC_BASE_URL ?? "https://sendb.kr";
-            const text = [
-                `[잠재리드] ${p.company || "회사 정보 없음"} · ${p.person || p.email}`,
-                `규칙: ${ctx.rule.name} · 방문 ${p.visits}회`,
-                `${base}/leadgen/prospects?ws=${ctx.workspaceId}&record=${p.recordId}`,
-            ].join("\n");
-            const res = await postGoogleChatText(webhook, text).catch(() => null);
-            return { kind: "ok", note: res?.ok ? "구글 챗 알림" : "구글 챗 알림 실패" };
+            if (ctx.dryRun) return { kind: "ok", note: "전화ToDo(시험)" };
+            // 이미 전화할 일이 남아 있는 기업이면 하나 더 만들지 않는다
+            const [open] = await conn<{ id: number }[]>`SELECT id FROM prospect_calls WHERE workspace_id = ${ctx.workspaceId} AND record_id = ${p.recordId} AND status = 'todo' LIMIT 1`;
+            if (open) return { kind: "ok", note: "이미 전화ToDo에 있음" };
+            await conn`INSERT INTO prospect_calls (org_id, workspace_id, record_id, rule_id, run_id, due_at, script, created_by_name)
+                VALUES (${ctx.orgId}, ${ctx.workspaceId}, ${p.recordId}, ${ctx.rule.id}, ${ctx.runId}, ${businessDueAt(ctx.now, action.dueDays).toISOString()},
+                    ${fillVariables(action.script, p)}, ${"자동 규칙"})`;
+            return { kind: "ok", note: phone ? `전화ToDo (${phone})` : "전화ToDo (번호 없음)" };
         }
     }
 }

@@ -19,3 +19,13 @@ export function pathOf(url: string | null | undefined) {
     const rest = (url ?? "").trim().replace(/^[a-z][a-z0-9+.-]*:\/\/[^/]+/i, "");
     return rest.split("?")[0].split("#")[0] || "/";
 }
+/** 한국 날짜 "2026-11-19" */
+export const kstDay = (iso: string | number) => new Date(new Date(iso).getTime() + 9 * 3_600_000).toISOString().slice(0, 10);
+/** 기한 → "오늘" · "D-2" · "3일 지남" */
+export function dday(dueIso: string, now = Date.now()) {
+    const d = Math.round((Date.parse(`${kstDay(dueIso)}T00:00:00Z`) - Date.parse(`${kstDay(now)}T00:00:00Z`)) / 86_400_000);
+    return { days: d, label: d === 0 ? "오늘" : d > 0 ? `D-${d}` : `${-d}일 지남` };
+}
+/** 달력에서 고른 날 → 그날 18시(한국) */
+export const dueOfDay = (day: string) => new Date(`${day}T18:00:00+09:00`).toISOString();
+export const tomorrowKst = () => kstDay(Date.now() + 86_400_000);

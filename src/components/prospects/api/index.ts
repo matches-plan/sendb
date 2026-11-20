@@ -1,5 +1,5 @@
 import { apiRequest } from "@/lib/swr-fetcher";
-import type { RecommendResult, ProspectRule, ProspectRuleInput, ProspectSettings, ProspectDefinition, RulePreview } from "../types";
+import type { CallResult, RecommendResult, ProspectRule, ProspectRuleInput, ProspectSettings, ProspectDefinition, RulePreview } from "../types";
 
 async function send<T>(url: string, method: string, body?: unknown): Promise<T> {
     const res = await apiRequest<{ success: boolean; data: T }>(url, {
@@ -27,3 +27,9 @@ export const recommendProspectRules = (workspaceId: number, prompt: string) => s
 export const setRuleIncludeExisting = (id: number, includeExisting: boolean) => send<ProspectRule>(`/api/prospects/rules/${id}`, "PATCH", { includeExisting });
 export const saveRuleNote = (id: number, note: string) => send<ProspectRule>(`/api/prospects/rules/${id}`, "PATCH", { note });
 export const refreshRuleReview = (id: number) => send<{ verdict: string; text: string; at: string }>(`/api/prospects/rules/${id}/review`, "POST", {});
+export const completeProspectCall = (id: number, input: { result: CallResult; note: string; nextDueAt: string | null }) =>
+    send(`/api/prospects/calls/${id}`, "PATCH", { complete: input });
+export const updateProspectCall = (id: number, patch: { dueAt?: string; cancel?: true }) => send(`/api/prospects/calls/${id}`, "PATCH", patch);
+export const addProspectCall = (workspaceId: number, recordId: number, dueAt: string) => send("/api/prospects/calls", "POST", { workspaceId, recordId, dueAt });
+export const moveProspectToLead = (workspaceId: number, recordId: number) =>
+    send<{ leadRecordId: number; merged: boolean }>(`/api/prospects/${recordId}/lead`, "POST", { workspaceId });

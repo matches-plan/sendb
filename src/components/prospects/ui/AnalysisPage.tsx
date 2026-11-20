@@ -122,7 +122,7 @@ function Detail({ r, onChanged }: { r: RuleResultRow; onChanged: () => void }) {
                     <Metric label="수신거부" treat={pct(r.treat.unsubscribed, r.treat.total)} />
                     <Metric label="기업 수" treat={`${r.treat.total}곳`} hold={`${r.hold.total}곳`} />
                 </div>
-                <p className="text-xs text-muted-foreground">앞 숫자는 받은 곳, 뒤 숫자는 일부러 안 보낸 곳{r.verdict === "testing" && <Progress treat={r.treat} hold={r.hold} />}</p>
+                <p className="text-xs text-muted-foreground">앞 숫자는 {r.definition.actions.some((a) => a.type === "call") ? "통화된 곳" : "받은 곳"}, 뒤 숫자는 일부러 안 보낸 곳{r.verdict === "testing" && <Progress treat={r.treat} hold={r.hold} />}</p>
             </div>
 
             <div className="space-y-1">

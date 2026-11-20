@@ -30,7 +30,6 @@ const ACTION_TYPES: [ProspectAction["type"], string][] = [
     ["email", "템플릿 메일"],
     ["aiEmail", "AI 메일"],
     ["call", "전화하기"],
-    ["notify", "구글 챗 알림"],
 ];
 const newCondition = (type: ProspectCondition["type"]): ProspectCondition => {
     switch (type) {
@@ -50,7 +49,6 @@ const newAction = (type: ProspectAction["type"]): ProspectAction => {
         case "email": return { type, format: "text", subject: "", body: "{{담당자}}님, 안녕하세요.\n\n" };
         case "aiEmail": return { type, prompt: "" };
         case "call": return { type, dueDays: 1, findPhone: true, script: "" };
-        case "notify": return { type };
     }
 };
 export const EMPTY_RULE: ProspectRuleInput = {
@@ -94,7 +92,7 @@ function Editor({ workspaceId, ruleId, builtin, lockedBy, initial, hasResults, p
     const conditionsKey = JSON.stringify({ match: d.match, conditions: d.conditions });
     useEffect(() => {
         if (builtin) return;
-        const parsed = definitionSchema.safeParse({ ...(JSON.parse(conditionsKey) as object), actions: [{ type: "notify" }] });
+        const parsed = definitionSchema.safeParse({ ...(JSON.parse(conditionsKey) as object), actions: [{ type: "call", dueDays: 1, findPhone: false, script: "" }] });
         if (!parsed.success) return;
         let alive = true;
         const timer = setTimeout(() => {

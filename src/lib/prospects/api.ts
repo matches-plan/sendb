@@ -19,6 +19,13 @@ export async function guard(req: NextRequest, workspaceId: unknown, opts: { mana
     return { user, workspaceId: ws } as const;
 }
 
+/** 로그인만 확인 (전화 한 건처럼 대상이 조직을 스스로 확인하는 요청) */
+export async function signedIn(req: NextRequest) {
+    const user = await getActiveUserFromNextRequest(req);
+    return user ? ({ user } as const) : ({ error: fail("인증이 필요합니다.", 401) } as const);
+}
+export const actorOf = (user: ApiUser) => ({ userId: user.userId, name: user.name ?? user.email });
+
 export function handleError(error: unknown, fallback: string) {
     if (error instanceof ZodError) return fail(error.issues[0]?.message ?? "입력값을 확인해 주세요.");
     if (error instanceof ProspectAiError) return fail(error.message, error.status);

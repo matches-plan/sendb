@@ -25,9 +25,6 @@ export async function GET(req: NextRequest, { params }: Ctx) {
 
 const patchSchema = z.object({
     workspaceId: z.number(),
-    followup: z.enum(["new", "planned", "contacted", "consulting", "closed"]).optional(),
-    dueAt: z.string().datetime().nullable().optional(),
-    note: z.string().max(2000).optional(),
     paused: z.boolean().optional(),
     phone: z.string().trim().max(40).optional(),
 });
@@ -39,10 +36,9 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
     const recordId = await recordOf(params);
     if (!recordId) return fail("기업을 확인해 주세요.");
     try {
-        const { workspaceId: _ws, dueAt, phone, ...rest } = patchSchema.parse(body);
+        const { workspaceId: _ws, phone, ...rest } = patchSchema.parse(body);
         const state = await saveState(g.user.orgId, g.workspaceId, recordId, {
             ...rest,
-            ...(dueAt !== undefined ? { dueAt: dueAt ? new Date(dueAt) : null } : {}),
             ...(phone !== undefined ? { phone: phone || null, phoneSource: phone ? "직접 입력" : null, phoneStatus: phone ? "manual" : null } : {}),
             updatedByName: g.user.name ?? g.user.email,
         });

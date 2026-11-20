@@ -66,15 +66,41 @@ CREATE TABLE IF NOT EXISTS "prospect_states" (
     "phone_source" text,
     "phone_status" text,
     "phone_checked_at" timestamptz,
-    "followup" text NOT NULL DEFAULT 'new',
-    "due_at" timestamptz,
-    "note" text NOT NULL DEFAULT '',
-    "call_script" text,
     "paused" boolean NOT NULL DEFAULT false,
+    -- 「리드관리로 옮기기」로 만든 리드
+    "lead_record_id" integer REFERENCES "records"("id") ON DELETE SET NULL,
+    "moved_at" timestamptz,
+    "moved_by_name" text,
     "updated_by_name" text,
     "updated_at" timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY ("workspace_id", "record_id")
 );
+--> statement-breakpoint
+-- 전화ToDo — 전화 규칙(또는 다시 전화하기)이 만든 전화 한 건. 사람이 전화하고 결과를 남겨야 완료된다
+CREATE TABLE IF NOT EXISTS "prospect_calls" (
+    "id" serial PRIMARY KEY,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "workspace_id" integer NOT NULL REFERENCES "workspaces"("id") ON DELETE CASCADE,
+    "record_id" integer NOT NULL REFERENCES "records"("id") ON DELETE CASCADE,
+    "rule_id" integer REFERENCES "prospect_rules"("id") ON DELETE SET NULL,
+    "run_id" integer REFERENCES "prospect_rule_runs"("id") ON DELETE SET NULL,
+    "due_at" timestamptz NOT NULL,
+    "script" text NOT NULL DEFAULT '',
+    -- todo | done | canceled
+    "status" text NOT NULL DEFAULT 'todo',
+    -- interested | later | not_interested | no_answer | wrong_number
+    "result" text,
+    "memo_id" integer,
+    "done_at" timestamptz,
+    "done_by" uuid,
+    "done_by_name" text,
+    "created_by_name" text,
+    "created_at" timestamptz NOT NULL DEFAULT now()
+);
+--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "prospect_calls_workspace_idx" ON "prospect_calls" ("workspace_id", "status", "due_at");
+--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "prospect_calls_record_idx" ON "prospect_calls" ("workspace_id", "record_id");
 --> statement-breakpoint
 -- 리드관리 기본 칸에 「이벤트」 — 잠재리드 자동 메일로 받은 혜택(예: 20% 할인)을 신청한 리드에 적는다.
 -- 같은 key(event)나 라벨(이벤트) 칸이 이미 있는 속성 타입은 그대로 둔다. 여러 번 실행해도 결과가 같다.

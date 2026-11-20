@@ -115,16 +115,26 @@ export const actionSchema = z.discriminatedUnion("type", [
         prompt: z.string().trim().min(1).max(2000),
         benefitId: z.string().max(40).optional(),
     }),
-    /** 전화 — 번호가 없으면 AI로 찾고, 전화할 곳 목록에 올리고, 구글 챗으로 알린다 */
+    /** 전화 — 번호가 없으면 AI로 찾고, 전화ToDo에 올린다 (사람이 전화하고 결과를 남긴다) */
     z.object({
         type: z.literal("call"),
         dueDays: count(0, 30),
         findPhone: z.boolean().default(true),
         script: z.string().trim().max(3000).default(""),
     }),
-    z.object({ type: z.literal("notify") }),
 ]);
 export type ProspectAction = z.infer<typeof actionSchema>;
+
+/** 전화 결과 — connected는 실제로 통화가 된 것 (전화 규칙 성과는 통화된 기업만 센다) */
+export const CALL_RESULTS = {
+    interested: { label: "통화 · 관심 있음", connected: true },
+    later: { label: "통화 · 나중에 다시", connected: true },
+    not_interested: { label: "통화 · 관심 없음", connected: true },
+    no_answer: { label: "안 받음", connected: false },
+    wrong_number: { label: "번호 틀림", connected: false },
+} as const;
+export type CallResult = keyof typeof CALL_RESULTS;
+export const CONNECTED_RESULTS = (Object.keys(CALL_RESULTS) as CallResult[]).filter((k) => CALL_RESULTS[k].connected);
 
 export const definitionSchema = z.object({
     match: z.enum(["all", "any"]),
@@ -254,8 +264,6 @@ export function actionText(a: ProspectAction, benefits?: ProspectBenefit[]): str
         }
         case "call":
             return `${a.findPhone ? "번호 찾고 " : ""}${a.dueDays === 0 ? "오늘" : `${a.dueDays}영업일 안에`} 전화`;
-        case "notify":
-            return "구글 챗 알림";
     }
 }
 export function definitionText(d: ProspectDefinition, benefits?: ProspectBenefit[]) {

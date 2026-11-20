@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-    DEFAULT_RULES, EMPTY_MAIL, businessDueAt, conditionMatches, definitionMatches, fillVariables, isBusinessTime, matchedSince,
+    CALL_RESULTS, CONNECTED_RESULTS, DEFAULT_RULES, EMPTY_MAIL, businessDueAt, conditionMatches, definitionMatches, fillVariables, isBusinessTime, matchedSince,
     ruleInputSchema, textToHtml, unfilledPlaceholder, type ProspectProfile,
 } from "./rules";
 
+const call = { type: "call" as const, dueDays: 1, findPhone: false, script: "" };
 const now = new Date("2026-11-19T03:00:00Z"); // 목 12시 (한국)
 const daysAgo = (d: number) => new Date(now.getTime() - d * 86_400_000).toISOString();
 const profile = (patch: Partial<ProspectProfile> = {}): ProspectProfile => ({
@@ -41,12 +42,12 @@ test("조건: 메일 열람·클릭 N번과 자동 메일 안 열어봄", () => 
 test("조건 묶기: 모두 / 하나라도", () => {
     const conditions = [{ type: "visits" as const, min: 3 }, { type: "page" as const, match: "가격", min: 2 }];
     const p = profile({ visits: 1, pages: [{ path: "/p", title: "가격 안내", views: 2 }] });
-    assert.equal(definitionMatches({ match: "all", conditions, actions: [{ type: "notify" }] }, p, now), false);
-    assert.equal(definitionMatches({ match: "any", conditions, actions: [{ type: "notify" }] }, p, now), true);
+    assert.equal(definitionMatches({ match: "all", conditions, actions: [call] }, p, now), false);
+    assert.equal(definitionMatches({ match: "any", conditions, actions: [call] }, p, now), true);
 });
 
 test("켤 때 이미 맞던 기업 판정: 시간이 지나 맞는 조건은 마지막 방문 + N일", () => {
-    const d = { match: "all" as const, conditions: [{ type: "inactive" as const, minDays: 14 }], actions: [{ type: "notify" as const }] };
+    const d = { match: "all" as const, conditions: [{ type: "inactive" as const, minDays: 14 }], actions: [call] };
     assert.equal(matchedSince(d, profile({ lastVisitAt: daysAgo(20) }), now), Date.parse(daysAgo(6)));
 });
 
@@ -78,4 +79,9 @@ test("메일 칸 채우기와 본문 변환", () => {
     assert.equal(fillVariables("{{담당자}}님, {{회사}} {{혜택}}", profile(), "20% 할인"), "김주희님, 샌드비 20% 할인");
     assert.equal(fillVariables("{{담당자}}님", profile({ person: "" })), "담당자님");
     assert.equal(textToHtml("안녕 <b>\n둘째\n\n문단"), "<p>안녕 &lt;b&gt;<br>둘째</p><p>문단</p>");
+});
+
+test("전화 결과: 통화된 것만 전화 규칙 성과로 센다", () => {
+    assert.deepEqual(CONNECTED_RESULTS, ["interested", "later", "not_interested"]);
+    assert.equal(CALL_RESULTS.no_answer.connected, false);
 });

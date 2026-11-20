@@ -59,6 +59,14 @@ interface LeadWorkspaceTabsProps {
     menuItems?: (workspaceId: number) => TabMenuItem[];
     /** "사업부 추가"에서 고를 수 있는 사업부 (없으면 조직의 모든 사업부) */
     pool?: TabItem[];
+    /** 사업부별 빨간 숫자 (전화ToDo: 오늘까지 할 전화) */
+    counts?: Record<number, number>;
+}
+
+/** 탭 이름 옆 빨간 숫자 */
+export function CountDot({ n }: { n?: number }) {
+    if (!n) return null;
+    return <span className="min-w-4 rounded-full bg-destructive px-1 text-center text-[10px] font-semibold leading-4 text-white tabular-nums">{n > 99 ? "99+" : n}</span>;
 }
 
 const tabClass = (active: boolean) =>
@@ -94,7 +102,7 @@ const horizontalOnly: Modifier = ({ transform, draggingNodeRect, containerNodeRe
 };
 
 /** 끌어서 옮길 수 있는 사업부 탭 */
-function SortableTab({ ws, active, onClick, onContextMenu }: { ws: TabItem; active: boolean; onClick: () => void; onContextMenu?: (e: React.MouseEvent) => void }) {
+function SortableTab({ ws, active, onClick, onContextMenu, count }: { ws: TabItem; active: boolean; onClick: () => void; onContextMenu?: (e: React.MouseEvent) => void; count?: number }) {
     const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: ws.id });
     return (
         <button
@@ -108,12 +116,13 @@ function SortableTab({ ws, active, onClick, onContextMenu }: { ws: TabItem; acti
             {...listeners}
         >
             {workspaceLabel(ws)}
+            <CountDot n={count} />
         </button>
     );
 }
 
 /** 화면 맨 윗줄 사업(워크스페이스) 탭 — 리드관리·리드통계·리드젠통계·영업고객·레코드·웹 폼 */
-export function LeadWorkspaceTabs({ value, onChange, right, source = "lead", allTab, items, loading, prefKey, onCreate, menuItems, contents, onRemove, pool: poolProp }: LeadWorkspaceTabsProps) {
+export function LeadWorkspaceTabs({ value, onChange, right, source = "lead", allTab, items, loading, prefKey, onCreate, menuItems, contents, onRemove, pool: poolProp, counts }: LeadWorkspaceTabsProps) {
     const lead = useLeadWorkspaces();
     const all = useWorkspaces();
     const orgPool: TabItem[] = all.workspaces.map((w) => ({ id: w.id, name: w.name, displayNo: w.displayNo ?? null }));
@@ -257,10 +266,11 @@ export function LeadWorkspaceTabs({ value, onChange, right, source = "lead", all
         (isLoading && workspaces.length === 0) || !loaded
             ? Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="my-2 h-7 w-24" />)
             : prefKey
-              ? workspaces.map((ws) => <SortableTab key={ws.id} ws={ws} active={ws.id === value} onClick={() => onChange(ws.id)} onContextMenu={contextMenu(ws.id)} />)
+              ? workspaces.map((ws) => <SortableTab key={ws.id} ws={ws} active={ws.id === value} onClick={() => onChange(ws.id)} onContextMenu={contextMenu(ws.id)} count={counts?.[ws.id]} />)
               : workspaces.map((ws) => (
                     <button key={ws.id} type="button" onClick={() => onChange(ws.id)} onContextMenu={contextMenu(ws.id)} className={tabClass(ws.id === value)}>
                         {workspaceLabel(ws)}
+                        <CountDot n={counts?.[ws.id]} />
                     </button>
                 ));
 

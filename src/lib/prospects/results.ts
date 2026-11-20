@@ -5,7 +5,7 @@
 import { queryClient } from "../db";
 import { differenceInterval } from "../email-experiments/rules";
 import { loadProspects } from "./profiles";
-import type { ProspectProfile } from "./rules";
+import { CONNECTED_RESULTS, type ProspectDefinition, type ProspectProfile } from "./rules";
 
 type Conn = typeof queryClient | Awaited<ReturnType<typeof queryClient.reserve>>;
 const DAY_MS = 86_400_000;
@@ -38,16 +38,21 @@ export interface RuleResult {
     verdict: Verdict;
 }
 
-interface RunRow { rule_id: number; record_id: number; arm: string; status: string; matched_at: Date; }
+interface RunRow { id: number; rule_id: number; record_id: number; arm: string; status: string; matched_at: Date; }
+
+/** 전화하는 규칙 — 받은 곳은 실제로 통화가 된 기업만 센다 (전화ToDo에서 사람이 결과를 남긴 것) */
+export const isCallRule = (d: ProspectDefinition) => d.actions.some((a) => a.type === "call");
 
 export async function computeResults(conn: Conn, opts: {
-    orgId: string; workspaceId: number; rules: { id: number; startedAt: Date | null; verdict: string }[]; now?: Date;
+    orgId: string; workspaceId: number; rules: { id: number; startedAt: Date | null; verdict: string; callOnly?: boolean }[]; now?: Date;
 }): Promise<RuleResult[]> {
     const now = opts.now ?? new Date();
     const ids = opts.rules.map((r) => r.id);
     if (!ids.length) return [];
-    const runs = await conn<RunRow[]>`SELECT rule_id, record_id, arm, status, matched_at FROM prospect_rule_runs
+    const runs = await conn<RunRow[]>`SELECT id, rule_id, record_id, arm, status, matched_at FROM prospect_rule_runs
         WHERE workspace_id = ${opts.workspaceId} AND org_id = ${opts.orgId} AND rule_id = ANY(${ids})`;
+    const called = new Set((await conn<{ run_id: number }[]>`SELECT DISTINCT run_id FROM prospect_calls
+        WHERE workspace_id = ${opts.workspaceId} AND status = 'done' AND result = ANY(${CONNECTED_RESULTS as string[]}) AND run_id IS NOT NULL`).map((r) => r.run_id));
     const recordIds = [...new Set(runs.map((r) => r.record_id))];
     const earliest = runs.reduce((min, r) => Math.min(min, new Date(r.matched_at).getTime()), now.getTime());
     const profiles = recordIds.length
@@ -70,7 +75,7 @@ export async function computeResults(conn: Conn, opts: {
     return opts.rules.map((rule) => {
         const mine = runs.filter((r) => r.rule_id === rule.id);
         const arm = (name: "treat" | "hold"): ArmResult => {
-            const rows = mine.filter((r) => r.arm === name && r.status !== "waiting");
+            const rows = mine.filter((r) => r.arm === name && r.status !== "waiting" && (name === "hold" || !rule.callOnly || called.has(r.id)));
             const out: ArmResult = { total: rows.length, matured: 0, applied: 0, revisited: 0, replied: 0, unsubscribed: 0, emails: 0 };
             for (const r of rows) {
                 const p = byRecord.get(r.record_id);

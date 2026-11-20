@@ -1,14 +1,27 @@
 import useSWR from "swr";
 import { defaultFetcher } from "@/lib/swr-fetcher";
 import type { BenefitResult } from "@/lib/prospects/service";
-import type { ProspectDetailData, ProspectListData, ProspectRule, ProspectSettings, RuleResultRow } from "../types";
+import type { CallListData, ProspectDetailData, ProspectRule, ProspectSettings, RuleResultRow } from "../types";
 
 type Res<T> = { success: boolean; data: T };
 const opts = { revalidateOnFocus: false, keepPreviousData: true };
 
-export function useProspects(workspaceId: number | null) {
-    const { data, error, isLoading, mutate } = useSWR<Res<ProspectListData>>(workspaceId ? `/api/prospects?workspaceId=${workspaceId}` : null, defaultFetcher, opts);
+export function useProspectPages(workspaceId: number | null) {
+    const { data } = useSWR<Res<{ path: string; title: string; views: number }[]>>(workspaceId ? `/api/prospects/pages?workspaceId=${workspaceId}` : null, defaultFetcher, opts);
+    return data?.data;
+}
+
+export function useCalls(workspaceId: number | null) {
+    const { data, error, isLoading, mutate } = useSWR<Res<CallListData>>(workspaceId ? `/api/prospects/calls?workspaceId=${workspaceId}` : null, defaultFetcher, opts);
     return { data: data?.data, error, isLoading, mutate };
+}
+
+export const DUE_CALLS_KEY = "/api/prospects/calls/count";
+/** 사업부별 오늘까지 할 전화 수 — 메뉴·탭 빨간 표시. 5분마다 다시 센다 */
+export function useDueCalls() {
+    const { data, mutate } = useSWR<Res<Record<number, number>>>(DUE_CALLS_KEY, defaultFetcher, { refreshInterval: 300_000, revalidateOnFocus: true });
+    const counts = data?.data ?? {};
+    return { counts, total: Object.values(counts).reduce((a, b) => a + b, 0), mutate };
 }
 
 export function useProspectDetail(workspaceId: number | null, recordId: number | null) {
