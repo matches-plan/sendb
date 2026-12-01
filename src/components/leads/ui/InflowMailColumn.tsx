@@ -6,12 +6,12 @@ import { useInflowMail } from "../hooks/useInflowMail";
 import { formatDateTime } from "../utils/lead-fields";
 
 /** 리드 상세 오른쪽 절반 — 콜드메일로 들어온 리드가 받은 메일 제목·본문 */
-export function InflowMailColumn({ logId, onClose }: { logId: number; onClose: () => void }) {
+export function InflowMailColumn({ logId, onClose, title = "받은 콜드메일" }: { logId: number; onClose: () => void; title?: string }) {
     const { mail, error, isLoading } = useInflowMail(logId);
     return (
         <div className="flex min-w-0 flex-1 flex-col">
             <div className="flex h-14 shrink-0 items-center justify-between border-b px-2">
-                <span className="px-2 text-xs font-semibold text-muted-foreground">받은 콜드메일</span>
+                <span className="px-2 text-xs font-semibold text-muted-foreground">{title}</span>
                 <Button variant="ghost" size="icon" className="size-8" onClick={onClose} aria-label="메일 닫기">
                     <X className="h-4 w-4" />
                 </Button>

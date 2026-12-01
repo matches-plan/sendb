@@ -111,19 +111,27 @@ export async function completeCall(orgId: string, id: number, input: { result: C
     });
 }
 
-/** 전화할 일 직접 올리기 (기업 창에서) */
+/** 전화할 일 직접 올리기 (기업 창에서) — 한 기업에 여러 건 올릴 수 있다 */
 export async function addCall(orgId: string, workspaceId: number, recordId: number, dueAt: Date, actor: Actor) {
-    const [open] = await db.select({ id: prospectCalls.id }).from(prospectCalls)
-        .where(and(eq(prospectCalls.workspaceId, workspaceId), eq(prospectCalls.recordId, recordId), eq(prospectCalls.status, "todo"))).limit(1);
-    if (open) throw new ProspectRuleError("이미 전화ToDo에 있어요.");
     const [row] = await db.insert(prospectCalls).values({ orgId, workspaceId, recordId, dueAt, createdByName: actor.name }).returning();
     return row;
 }
 
-/** 남은 전화의 기한 바꾸기·빼기 */
+/** 기업 창 체크 — 통화 결과 없이 완료로 바꾸거나 다시 남은 전화로 되돌린다 (결과를 남긴 통화 댓글은 그대로 둔다) */
+export async function setCallDone(orgId: string, id: number, done: boolean, actor: Actor) {
+    const call = await getCall(orgId, id);
+    if (!call || call.status === "canceled") throw new ProspectRuleError("지운 전화예요.");
+    const [row] = await db.update(prospectCalls).set(done
+        ? { status: "done", doneAt: new Date(), doneBy: actor.userId, doneByName: actor.name }
+        : { status: "todo", doneAt: null, doneBy: null, doneByName: null, result: null })
+        .where(eq(prospectCalls.id, id)).returning();
+    return row;
+}
+
+/** 전화 기한 바꾸기(남은 전화만)·지우기 */
 export async function updateCall(orgId: string, id: number, patch: { dueAt?: Date; cancel?: boolean }) {
     const call = await getCall(orgId, id);
-    if (!call || call.status !== "todo") throw new ProspectRuleError("남은 전화가 아니에요.");
+    if (!call || call.status === "canceled" || (patch.dueAt && call.status !== "todo")) throw new ProspectRuleError("남은 전화가 아니에요.");
     const [row] = await db.update(prospectCalls).set({
         ...(patch.dueAt ? { dueAt: patch.dueAt } : {}),
         ...(patch.cancel ? { status: "canceled", doneAt: new Date() } : {}),

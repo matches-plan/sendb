@@ -72,6 +72,66 @@ export async function prospectDetail(orgId: string, workspaceId: number, recordI
     };
 }
 
+export interface ProspectRow {
+    recordId: number;
+    company: string;
+    person: string;
+    email: string;
+    phone: string;
+    lastVisitAt: string;
+    /** 마지막으로 우리가 연락한 방법·때 (메일·전화) */
+    lastContact: { method: "메일" | "전화"; at: string } | null;
+}
+export interface RuleList { id: number; name: string; enabled: boolean; recordIds: number[] }
+export interface ProspectListsData { asOf: string; rules: RuleList[]; rows: ProspectRow[]; blocked: ProspectRow[] }
+
+/** 잠재리드 목록 — 규칙(잠재리드 정의)마다 지금 조건에 맞거나 이미 걸린 기업. 신청했거나 자동 연락을 막은 기업은 빼고, 막은 기업은 따로 */
+export async function prospectListsByRule(orgId: string, workspaceId: number, now = new Date()): Promise<ProspectListsData> {
+    const [rules, profiles, runs, states] = await Promise.all([
+        queryClient<{ id: number; name: string; enabled: boolean; definition: ProspectDefinition | string }[]>`
+            SELECT id, name, enabled, definition FROM prospect_rules WHERE workspace_id = ${workspaceId} AND org_id = ${orgId} AND deleted_at IS NULL
+            ORDER BY enabled DESC, sort_order, id`,
+        loadProspects(queryClient, { orgId, workspaceId, since: sinceOf(now), now }),
+        queryClient<{ rule_id: number; record_id: number }[]>`SELECT rule_id, record_id FROM prospect_rule_runs WHERE workspace_id = ${workspaceId} AND org_id = ${orgId}`,
+        queryClient<{ record_id: number; phone: string | null; paused: boolean }[]>`SELECT record_id, phone, paused FROM prospect_states WHERE workspace_id = ${workspaceId}`,
+    ]);
+    const stateOf = new Map(states.map((st) => [st.record_id, st]));
+    const ran = new Set(runs.map((r) => `${r.rule_id}:${r.record_id}`));
+    const open = profiles.filter((p) => !p.appliedAt && !stateOf.get(p.recordId)?.paused);
+    const pausedIds = states.filter((st) => st.paused).map((st) => st.record_id);
+    const blockedProfiles = pausedIds.length
+        ? await loadProspects(queryClient, { orgId, workspaceId, since: new Date(now.getTime() - 400 * DAY_MS), now, recordIds: pausedIds })
+        : [];
+    const ids = [...open, ...blockedProfiles].map((p) => p.recordId);
+    const contacts = ids.length ? await queryClient<{ record_id: number; method: "메일" | "전화"; at: Date }[]>`
+        SELECT record_id, '메일' AS method, MAX(sent_at) AS at FROM email_send_logs
+        WHERE org_id = ${orgId} AND record_id = ANY(${ids}) AND status IN ('sent', 'uncertain') AND sent_at IS NOT NULL GROUP BY record_id
+        UNION ALL
+        SELECT record_id, '전화' AS method, MAX(done_at) AS at FROM prospect_calls
+        WHERE workspace_id = ${workspaceId} AND record_id = ANY(${ids}) AND status = 'done' AND done_at IS NOT NULL GROUP BY record_id` : [];
+    const lastContact = new Map<number, ProspectRow["lastContact"]>();
+    for (const c of contacts) {
+        const at = new Date(c.at).toISOString();
+        const cur = lastContact.get(c.record_id);
+        if (!cur || at > cur.at) lastContact.set(c.record_id, { method: c.method, at });
+    }
+    const toRow = (p: ProspectProfile): ProspectRow => ({
+        recordId: p.recordId, company: p.company, person: p.person, email: p.email,
+        phone: p.recordPhone || stateOf.get(p.recordId)?.phone || "", lastVisitAt: p.lastVisitAt, lastContact: lastContact.get(p.recordId) ?? null,
+    });
+    const byVisit = (a: ProspectProfile, b: ProspectProfile) => Date.parse(b.lastVisitAt) - Date.parse(a.lastVisitAt);
+    return {
+        asOf: now.toISOString(),
+        rules: rules.map((rule) => {
+            const definition = typeof rule.definition === "string" ? (JSON.parse(rule.definition) as ProspectDefinition) : rule.definition;
+            const recordIds = open.filter((p) => ran.has(`${rule.id}:${p.recordId}`) || definitionMatches(definition, p, now)).sort(byVisit).map((p) => p.recordId);
+            return { id: rule.id, name: rule.name, enabled: rule.enabled, recordIds };
+        }),
+        rows: open.map(toRow),
+        blocked: blockedProfiles.sort(byVisit).map(toRow),
+    };
+}
+
 /** 최근 90일 기업에 규칙을 대 본다 — 지금 맞는 기업 수와 그 기업들이 실제로 신청한 비율 */
 export async function previewDefinition(orgId: string, workspaceId: number, definition: ProspectDefinition, now = new Date()) {
     const profiles = await loadProspects(queryClient, { orgId, workspaceId, since: new Date(now.getTime() - 90 * DAY_MS), now });

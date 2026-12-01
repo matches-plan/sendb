@@ -1,4 +1,4 @@
-import { Home, Table2, MessageSquare, MessageCircle, Mail, Package, FileText, FileSignature, CreditCard, Layers, History, Activity, Users, BarChart3, TrendingUp, Briefcase, ListTodo, Contact, Settings, Store, FlaskConical, PhoneCall, Workflow } from "lucide-react";
+import { Home, Table2, MessageSquare, MessageCircle, Mail, Package, FileText, FileSignature, CreditCard, Layers, History, Activity, Users, BarChart3, TrendingUp, Briefcase, ListTodo, Contact, Settings, Store, UserSearch, FlaskConical, PhoneCall, Workflow } from "lucide-react";
 
 /** badge: 메뉴 옆 빨간 숫자 (dueCalls = 오늘까지 할 전화) */
 export type NavItem = { href: string; label: string; icon: typeof Home; badge?: "dueCalls" };
@@ -20,9 +20,10 @@ export const navGroups: Array<{ group?: string; items: NavItem[] }> = [
     {
         group: "잠재리드",
         items: [
-            { href: "/leadgen/prospects", label: "전화ToDo", icon: PhoneCall, badge: "dueCalls" },
-            { href: "/leadgen/prospects/automation", label: "잠재리드 자동화", icon: Workflow },
-            { href: "/leadgen/prospects/analysis", label: "잠재리드 분석", icon: BarChart3 },
+            { href: "/leadgen/prospects/automation", label: "잠재리드너처링", icon: Workflow },
+            { href: "/leadgen/prospects", label: "잠재리드리스트", icon: UserSearch },
+            { href: "/leadgen/prospects/calls", label: "전화ToDo", icon: PhoneCall, badge: "dueCalls" },
+            { href: "/leadgen/prospects/analysis", label: "너처링성과분석", icon: BarChart3 },
         ],
     },
     {
@@ -115,10 +116,14 @@ const ancestorLinks: Record<string, string> = {
     "/tracker/visitors": "/tracker",
 };
 
+// 메뉴에선 나란히 있는 화면 — 하위 주소여도 경로 표시에 상위로 넣지 않는다 (잠재리드리스트 > 전화ToDo 처럼 보이지 않게)
+const siblingParents = new Set(["/leadgen/prospects"]);
+
 export function getBreadcrumbItems(pathname: string, overrides: Record<string, string> = {}) {
     const segments = pathname.split("/").filter(Boolean);
-    return segments.map((segment, index) => {
+    return segments.flatMap((segment, index) => {
         const href = "/" + segments.slice(0, index + 1).join("/");
+        if (index < segments.length - 1 && siblingParents.has(href)) return [];
         // 레코드 상세는 독립 페이지가 없고 목록의 ?id= 딥링크로 열린다.
         const recordLink = segments[0] === "records" && index === 1 ? `/records?id=${encodeURIComponent(segment)}` : "";
         return {

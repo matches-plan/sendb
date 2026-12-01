@@ -1,9 +1,10 @@
 import useSWR from "swr";
 import { defaultFetcher } from "@/lib/swr-fetcher";
-import type { BenefitResult } from "@/lib/prospects/service";
+import type { BenefitResult, ProspectListsData } from "@/lib/prospects/service";
 import type { CallListData, ProspectDetailData, ProspectRule, ProspectSettings, RuleResultRow } from "../types";
 
 type Res<T> = { success: boolean; data: T };
+
 const opts = { revalidateOnFocus: false, keepPreviousData: true };
 
 export function useProspectPages(workspaceId: number | null) {
@@ -44,4 +45,9 @@ export function useRuleResults(workspaceId: number | null) {
 export function useBenefitResults(workspaceId: number | null) {
     const { data, error, isLoading } = useSWR<Res<BenefitResult[]>>(workspaceId ? `/api/prospects/benefits?workspaceId=${workspaceId}` : null, defaultFetcher, opts);
     return { benefits: data?.data, error, isLoading };
+}
+
+export function useProspectLists(workspaceId: number | null) {
+    const { data, error, isLoading, mutate } = useSWR<Res<ProspectListsData>>(workspaceId ? `/api/prospects/lists?workspaceId=${workspaceId}` : null, defaultFetcher, opts);
+    return { data: data?.data, error, isLoading, mutate };
 }

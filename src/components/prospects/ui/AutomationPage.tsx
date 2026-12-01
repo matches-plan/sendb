@@ -33,7 +33,7 @@ export function AutomationPage() {
     return (
         <Suspense>
             <ProspectShell
-                title="잠재리드 자동화"
+                title="잠재리드너처링"
                 right={() => (
                     <div className="flex gap-2">
                         <Button variant="outline" className="border-border/70" onClick={() => setRecommending(true)}><Sparkles className="h-4 w-4" />AI로 추천받기</Button>

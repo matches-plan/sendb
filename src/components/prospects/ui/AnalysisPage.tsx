@@ -10,7 +10,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { useBenefitResults, useRuleResults } from "../hooks/useProspects";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { refreshRuleReview, saveRuleNote } from "../api";
 import type { ArmResult, RuleResultRow, Verdict } from "../types";
 import { dateOnly, pct } from "../utils/format";
@@ -28,7 +27,7 @@ const HYPOTHESIS: Record<Verdict, { label: string; tone: string }> = {
 export function AnalysisPage() {
     return (
         <Suspense>
-            <ProspectShell title="잠재리드 분석">{(ws) => <Analysis key={ws} workspaceId={ws} />}</ProspectShell>
+            <ProspectShell title="너처링성과분석">{(ws) => <Analysis key={ws} workspaceId={ws} />}</ProspectShell>
         </Suspense>
     );
 }
@@ -52,35 +51,62 @@ function Analysis({ workspaceId }: { workspaceId: number }) {
                     </SelectContent>
                 </Select>
             </div>
-            <div className="divide-y divide-border/60 rounded-lg border border-border/40 bg-background">
-                {rows.length === 0 ? <p className="py-10 text-center text-sm text-muted-foreground">켠 적 있는 규칙이 없어요.</p>
-                    : rows.map((r) => <RuleAnalysis key={r.id} r={r} defaultOpen={r.id === focus} onChanged={() => void mutate()} />)}
+            <div className="overflow-x-auto border-y bg-background">
+                <table className="w-full min-w-[1040px] table-fixed border-collapse">
+                    <colgroup>
+                        <col /><col className="w-[120px]" /><col className="w-[120px]" /><col className="w-[120px]" /><col className="w-[110px]" /><col className="w-[84px]" /><col className="w-[110px]" /><col className="w-[120px]" />
+                    </colgroup>
+                    <thead>
+                        <tr>
+                            <th className={HEAD}>규칙</th><th className={HEAD}>시작</th><th className={cn(HEAD, "text-right")}>신청률 (30일)</th><th className={cn(HEAD, "text-right")}>재방문 (7일)</th>
+                            <th className={cn(HEAD, "text-right")}>회신</th><th className={cn(HEAD, "text-right")}>수신거부</th><th className={cn(HEAD, "text-right")}>기업 수</th><th className={HEAD}>판단</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {rows.length === 0 ? <tr><td colSpan={8} className="py-10 text-center text-sm text-muted-foreground">켠 적 있는 규칙이 없어요.</td></tr>
+                            : rows.map((r) => <RuleAnalysis key={r.id} r={r} defaultOpen={r.id === focus} onChanged={() => void mutate()} />)}
+                    </tbody>
+                </table>
             </div>
+            <p className="text-xs text-muted-foreground">숫자는 받은 곳 / 일부러 안 보낸 곳 (전화 규칙은 통화된 곳 / 안 건 곳)</p>
             <BenefitEffects workspaceId={workspaceId} />
         </div>
     );
 }
 
+const HEAD = "border-b px-3 py-2 text-left text-xs font-medium text-muted-foreground";
+const CELL = "px-3 py-2.5 text-sm";
+const both = (treat: string, hold?: string) => <>{treat}{hold !== undefined && <span className="text-muted-foreground"> / {hold}</span>}</>;
+
 function RuleAnalysis({ r, defaultOpen, onChanged }: { r: RuleResultRow; defaultOpen: boolean; onChanged: () => void }) {
     const [open, setOpen] = useState(defaultOpen);
     const h = HYPOTHESIS[r.verdict];
     return (
-        <div>
-            <button type="button" onClick={() => setOpen(!open)} className="flex w-full items-start gap-3 px-5 py-4 text-left hover:bg-muted/30">
-                <div className="min-w-0 flex-1">
-                    <p className="font-semibold">{r.name}</p>
-                    <p className="mt-0.5 truncate text-xs text-muted-foreground">
+        <>
+            <tr onClick={() => setOpen(!open)} className={cn("cursor-pointer border-b hover:bg-muted/40", open && "bg-muted/30")}>
+                <td className={CELL}>
+                    <div className="flex items-center gap-1.5">
+                        <ChevronDown className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform", !open && "-rotate-90")} />
+                        <span className={cn("truncate font-medium", !r.enabled && "text-muted-foreground")}>{r.name}</span>
+                    </div>
+                    <p className="truncate pl-5.5 text-xs text-muted-foreground">
                         {r.builtin ? "7초 이상 머문 첫 방문 → AI가 쓴 방문 감사 메일" : `${r.text.conditions} → ${r.text.actions}`}
                     </p>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                        {[r.startedAt && `${dateOnly(r.startedAt)}부터`, r.enabled ? "켜짐" : "꺼짐", r.enabled && r.ownerName && `${r.ownerName}님이 켬`].filter(Boolean).join(" · ")}
-                    </p>
-                </div>
-                <Badge variant="outline" className={cn("shrink-0 font-normal", h.tone)}>{h.label}</Badge>
-                <ChevronDown className={cn("mt-0.5 h-4 w-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
-            </button>
-            {open && <Detail r={r} onChanged={onChanged} />}
-        </div>
+                </td>
+                <td className={cn(CELL, "text-muted-foreground")}>{r.startedAt ? dateOnly(r.startedAt) : "-"}{!r.enabled && <span className="ml-1 text-xs">비활성</span>}</td>
+                <td className={cn(CELL, "text-right tabular-nums")}>{both(r.treat.matured ? pct(r.treat.applied, r.treat.matured) : "-", r.hold.matured ? pct(r.hold.applied, r.hold.matured) : "-")}</td>
+                <td className={cn(CELL, "text-right tabular-nums")}>{both(pct(r.treat.revisited, r.treat.total), pct(r.hold.revisited, r.hold.total))}</td>
+                <td className={cn(CELL, "text-right tabular-nums")}>{both(pct(r.treat.replied, r.treat.total), pct(r.hold.replied, r.hold.total))}</td>
+                <td className={cn(CELL, "text-right tabular-nums")}>{pct(r.treat.unsubscribed, r.treat.total)}</td>
+                <td className={cn(CELL, "text-right tabular-nums")}>{both(`${r.treat.total}`, `${r.hold.total}`)}</td>
+                <td className={CELL}><Badge variant="outline" className={cn("font-normal", h.tone)}>{h.label}</Badge></td>
+            </tr>
+            {open && (
+                <tr className="border-b">
+                    <td colSpan={8} className="bg-muted/20 px-3 py-4"><Detail r={r} onChanged={onChanged} /></td>
+                </tr>
+            )}
+        </>
     );
 }
 
@@ -108,22 +134,13 @@ function Detail({ r, onChanged }: { r: RuleResultRow; onChanged: () => void }) {
         }
     };
     return (
-        <div className="space-y-5 px-5 pb-5">
+        <div className="max-w-3xl space-y-5 pl-5.5">
             <div>
                 <p className="text-xs text-muted-foreground">가설</p>
                 <p className="mt-0.5 text-sm">{r.hypothesis || "적은 가설이 없어요."}</p>
             </div>
 
-            <div className="space-y-2">
-                <div className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-5">
-                    <Metric label="신청률 (30일)" treat={r.treat.matured ? pct(r.treat.applied, r.treat.matured) : "-"} hold={r.hold.matured ? pct(r.hold.applied, r.hold.matured) : "-"} />
-                    <Metric label="재방문 (7일)" treat={pct(r.treat.revisited, r.treat.total)} hold={pct(r.hold.revisited, r.hold.total)} />
-                    <Metric label="회신" treat={pct(r.treat.replied, r.treat.total)} hold={pct(r.hold.replied, r.hold.total)} />
-                    <Metric label="수신거부" treat={pct(r.treat.unsubscribed, r.treat.total)} />
-                    <Metric label="기업 수" treat={`${r.treat.total}곳`} hold={`${r.hold.total}곳`} />
-                </div>
-                <p className="text-xs text-muted-foreground">앞 숫자는 {r.definition.actions.some((a) => a.type === "call") ? "통화된 곳" : "받은 곳"}, 뒤 숫자는 일부러 안 보낸 곳{r.verdict === "testing" && <Progress treat={r.treat} hold={r.hold} />}</p>
-            </div>
+            {r.verdict === "testing" && <p className="text-xs text-muted-foreground"><Progress treat={r.treat} hold={r.hold} /></p>}
 
             <div className="space-y-1">
                 <div className="flex items-center justify-between">
@@ -150,17 +167,8 @@ function Detail({ r, onChanged }: { r: RuleResultRow; onChanged: () => void }) {
     );
 }
 
-function Metric({ label, treat, hold }: { label: string; treat: string; hold?: string }) {
-    return (
-        <div>
-            <p className="text-xs text-muted-foreground">{label}</p>
-            <p className="mt-0.5 text-sm font-semibold tabular-nums">{treat}{hold !== undefined && <span className="font-normal text-muted-foreground"> / {hold}</span>}</p>
-        </div>
-    );
-}
-
 function Progress({ treat, hold }: { treat: ArmResult; hold: ArmResult }) {
-    return <> · 판단까지 받은 곳 {Math.min(treat.matured, NEED)}/{NEED}, 안 받은 곳 {Math.min(hold.matured, NEED)}/{NEED} (규칙에 걸리고 30일 지난 기업)</>;
+    return <>판단까지 받은 곳 {Math.min(treat.matured, NEED)}/{NEED}, 안 받은 곳 {Math.min(hold.matured, NEED)}/{NEED} (규칙에 걸리고 30일 지난 기업)</>;
 }
 
 /** 혜택 효과 — 혜택을 넣은 자동화 메일과 혜택 없는 자동화 메일을 받은 기업을 같은 지표로 */
@@ -169,32 +177,28 @@ function BenefitEffects({ workspaceId }: { workspaceId: number }) {
     if (!benefits?.length) return null;
     return (
         <section className="space-y-2 pt-4">
-            <h2 className="text-lg font-semibold">혜택 효과</h2>
-            <div className="rounded-lg border border-border/40 bg-background">
-                <Table>
-                    <TableHeader>
-                        <TableRow>
-                            <TableHead>혜택</TableHead>
-                            <TableHead className="text-right">받은 기업</TableHead>
-                            <TableHead className="text-right">열람</TableHead>
-                            <TableHead className="text-right">클릭</TableHead>
-                            <TableHead className="text-right">재방문 (7일)</TableHead>
-                            <TableHead className="text-right">신청 (30일)</TableHead>
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
+            <h2 className="text-sm font-semibold">혜택 효과</h2>
+            <div className="overflow-x-auto border-y bg-background">
+                <table className="w-full min-w-[760px] table-fixed border-collapse">
+                    <thead>
+                        <tr>
+                            <th className={HEAD}>혜택</th><th className={cn(HEAD, "text-right")}>받은 기업</th><th className={cn(HEAD, "text-right")}>열람</th>
+                            <th className={cn(HEAD, "text-right")}>클릭</th><th className={cn(HEAD, "text-right")}>재방문 (7일)</th><th className={cn(HEAD, "text-right")}>신청 (30일)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
                         {benefits.map((b) => (
-                            <TableRow key={b.benefit ?? "none"} className={cn(b.benefit === null && "text-muted-foreground")}>
-                                <TableCell>{b.benefit ?? "혜택 없는 자동화 메일"}</TableCell>
-                                <TableCell className="text-right tabular-nums">{b.sent}곳</TableCell>
-                                <TableCell className="text-right tabular-nums">{pct(b.opened, b.sent)}</TableCell>
-                                <TableCell className="text-right tabular-nums">{pct(b.clicked, b.sent)}</TableCell>
-                                <TableCell className="text-right tabular-nums">{pct(b.revisited, b.sent)}</TableCell>
-                                <TableCell className="text-right tabular-nums">{b.matured ? `${pct(b.applied, b.matured)} (${b.matured}곳 중)` : "-"}</TableCell>
-                            </TableRow>
+                            <tr key={b.benefit ?? "none"} className={cn("border-b last:border-b-0", b.benefit === null && "text-muted-foreground")}>
+                                <td className={cn(CELL, "truncate")}>{b.benefit ?? "혜택 없는 자동화 메일"}</td>
+                                <td className={cn(CELL, "text-right tabular-nums")}>{b.sent}곳</td>
+                                <td className={cn(CELL, "text-right tabular-nums")}>{pct(b.opened, b.sent)}</td>
+                                <td className={cn(CELL, "text-right tabular-nums")}>{pct(b.clicked, b.sent)}</td>
+                                <td className={cn(CELL, "text-right tabular-nums")}>{pct(b.revisited, b.sent)}</td>
+                                <td className={cn(CELL, "text-right tabular-nums")}>{b.matured ? `${pct(b.applied, b.matured)} (${b.matured}곳 중)` : "-"}</td>
+                            </tr>
                         ))}
-                    </TableBody>
-                </Table>
+                    </tbody>
+                </table>
             </div>
         </section>
     );

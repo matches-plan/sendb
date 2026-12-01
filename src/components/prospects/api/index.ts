@@ -29,7 +29,7 @@ export const saveRuleNote = (id: number, note: string) => send<ProspectRule>(`/a
 export const refreshRuleReview = (id: number) => send<{ verdict: string; text: string; at: string }>(`/api/prospects/rules/${id}/review`, "POST", {});
 export const completeProspectCall = (id: number, input: { result: CallResult; note: string; nextDueAt: string | null }) =>
     send(`/api/prospects/calls/${id}`, "PATCH", { complete: input });
-export const updateProspectCall = (id: number, patch: { dueAt?: string; cancel?: true }) => send(`/api/prospects/calls/${id}`, "PATCH", patch);
+export const updateProspectCall = (id: number, patch: { dueAt?: string; cancel?: true; done?: boolean }) => send(`/api/prospects/calls/${id}`, "PATCH", patch);
 export const addProspectCall = (workspaceId: number, recordId: number, dueAt: string) => send("/api/prospects/calls", "POST", { workspaceId, recordId, dueAt });
 export const moveProspectToLead = (workspaceId: number, recordId: number) =>
     send<{ leadRecordId: number; merged: boolean }>(`/api/prospects/${recordId}/lead`, "POST", { workspaceId });

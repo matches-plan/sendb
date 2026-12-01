@@ -3,7 +3,6 @@
 import { Suspense, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Search } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -89,12 +88,25 @@ function CallList({ workspaceId }: { workspaceId: number }) {
                 </div>
             </div>
 
-            <div className="divide-y divide-border/40 rounded-lg border border-border/40 bg-background">
-                {rows.length === 0 ? (
-                    <p className="py-12 text-center text-sm text-muted-foreground">
-                        {needle ? "찾는 기업이 없어요." : current === "done" ? "최근 30일 동안 완료한 전화가 없어요." : current === "urgent" ? "오늘까지 할 전화가 없어요." : "남은 전화가 없어요."}
-                    </p>
-                ) : rows.map((c) => <CallItem key={c.id} c={c} now={now} onOpen={() => open(c.recordId)} onComplete={() => setCompleting(c)} />)}
+            <div className="overflow-x-auto border-y bg-background">
+                <table className="w-full min-w-[960px] table-fixed border-collapse">
+                    <colgroup>
+                        <col className="w-[96px]" /><col className="w-[20%]" /><col className="w-[12%]" /><col className="w-[14%]" /><col /><col className="w-[160px]" />
+                    </colgroup>
+                    <thead>
+                        <tr>
+                            <th className={HEAD}>{current === "done" ? "완료일" : "기한"}</th><th className={HEAD}>기업</th><th className={HEAD}>담당자</th>
+                            <th className={HEAD}>연락처</th><th className={HEAD}>{current === "done" ? "결과" : "규칙 · 최근 방문"}</th><th className={HEAD} />
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {rows.length === 0 ? (
+                            <tr><td colSpan={6} className="py-12 text-center text-sm text-muted-foreground">
+                                {needle ? "찾는 기업이 없어요." : current === "done" ? "최근 30일 동안 완료한 전화가 없어요." : current === "urgent" ? "오늘까지 할 전화가 없어요." : "남은 전화가 없어요."}
+                            </td></tr>
+                        ) : rows.map((c) => <CallItem key={c.id} c={c} now={now} selected={selected === c.recordId} onOpen={() => open(c.recordId)} onComplete={() => setCompleting(c)} />)}
+                    </tbody>
+                </table>
             </div>
 
             <CompleteCallDialog call={completing} onClose={() => setCompleting(null)} onDone={refresh} />
@@ -103,38 +115,37 @@ function CallList({ workspaceId }: { workspaceId: number }) {
     );
 }
 
-function CallItem({ c, now, onOpen, onComplete }: { c: CallRow; now: number; onOpen: () => void; onComplete: () => void }) {
+const HEAD = "border-b px-3 py-2 text-left text-xs font-medium text-muted-foreground";
+const CELL = "px-3 py-2.5 text-sm";
+
+function CallItem({ c, now, selected, onOpen, onComplete }: { c: CallRow; now: number; selected: boolean; onOpen: () => void; onComplete: () => void }) {
     const d = dday(c.dueAt, now);
     const done = c.status === "done";
     return (
-        <div onClick={onOpen} className="flex cursor-pointer items-center gap-4 px-4 py-3 hover:bg-muted/40">
-            <span className={cn("w-16 shrink-0 text-sm tabular-nums",
-                done ? "text-muted-foreground" : d.days < 0 ? "font-semibold text-destructive" : d.days === 0 ? "font-semibold text-amber-600" : "text-muted-foreground")}>
+        <tr onClick={onOpen} className={cn("cursor-pointer border-b last:border-b-0 hover:bg-muted/40", selected && "bg-accent hover:bg-accent")}>
+            <td className={cn(CELL, "tabular-nums", done ? "text-muted-foreground" : d.days < 0 ? "font-medium text-destructive" : d.days === 0 ? "font-medium text-amber-600" : "text-muted-foreground")}>
                 {done ? dateOnly(c.doneAt ?? c.dueAt) : d.label}
-            </span>
-            <div className="min-w-0 flex-1">
-                <p className="truncate font-medium">
-                    {c.company || "회사 정보 없음"}{c.person && <span className="font-normal text-muted-foreground"> · {c.person}</span>}
-                    {c.leadRecordId && <Badge variant="outline" className="ml-2 border-emerald-300 font-normal text-emerald-700 dark:text-emerald-300">리드로 옮김</Badge>}
-                </p>
-                <p className="truncate text-xs text-muted-foreground">
-                    {[c.ruleName ?? "직접 올림", c.visits ? `방문 ${c.visits}회` : "", c.lastVisitAt ? `마지막 방문 ${ago(c.lastVisitAt, now)}` : "", c.topPages.slice(0, 2).join(", ")].filter(Boolean).join(" · ")}
-                </p>
-            </div>
-            <div className="w-36 shrink-0 text-sm">
+            </td>
+            <td className={cn(CELL, "truncate font-medium")}>
+                {c.company || "-"}
+                {c.leadRecordId && <span className="ml-1.5 text-xs font-normal text-emerald-700 dark:text-emerald-300">리드</span>}
+            </td>
+            <td className={cn(CELL, "truncate")}>{c.person || "-"}</td>
+            <td className={cn(CELL, "truncate tabular-nums")}>
                 {c.phone ? (
-                    <a href={`tel:${c.phone.replace(/[^\d+]/g, "")}`} onClick={(e) => e.stopPropagation()} className="tabular-nums hover:underline">
+                    <a href={`tel:${c.phone.replace(/[^\d+]/g, "")}`} onClick={(e) => e.stopPropagation()} className="hover:underline">
                         {c.phone}{c.phoneByAi && <span className="ml-1 text-xs text-muted-foreground">AI</span>}
                     </a>
-                ) : <span className="text-xs text-muted-foreground">번호 없음</span>}
-            </div>
-            <div className="flex w-40 shrink-0 justify-end" onClick={(e) => e.stopPropagation()}>
-                {done ? (
-                    <span className="truncate text-right text-xs text-muted-foreground">
-                        {c.result ? CALL_RESULTS[c.result].label : ""}{c.doneByName && ` · ${c.doneByName}`}
-                    </span>
-                ) : <Button variant="outline" className="border-border/70" onClick={onComplete}>전화 완료</Button>}
-            </div>
-        </div>
+                ) : <span className="text-muted-foreground">-</span>}
+            </td>
+            <td className={cn(CELL, "truncate text-muted-foreground")}>
+                {done
+                    ? [c.result ? CALL_RESULTS[c.result].label : "", c.doneByName ?? ""].filter(Boolean).join(" · ") || "-"
+                    : [c.ruleName ?? "직접 올림", c.lastVisitAt ? `방문 ${ago(c.lastVisitAt, now)}` : ""].filter(Boolean).join(" · ")}
+            </td>
+            <td className="px-3 py-1.5 text-right" onClick={(e) => e.stopPropagation()}>
+                {!done && <Button variant="outline" className="border-border/70" onClick={onComplete}>전화 완료</Button>}
+            </td>
+        </tr>
     );
 }

@@ -12,7 +12,7 @@ import { CALL_RESULTS, type CallResult } from "@/lib/prospects/rules";
 import { completeProspectCall } from "../api";
 import { dueOfDay, tomorrowKst } from "../utils/format";
 
-type Target = { id: number; company?: string; script?: string };
+type Target = { id: number; company?: string };
 
 /** 전화 완료 — 통화 결과는 꼭 고르고, 통화가 됐으면 내용도 남긴다 (그 기업 댓글로 남는다) */
 export function CompleteCallDialog({ call, onClose, onDone }: { call: Target | null; onClose: () => void; onDone: () => void }) {
@@ -79,12 +79,6 @@ function Body({ call, onClose, onDone }: { call: Target; onClose: () => void; on
                     <p className="shrink-0 text-sm font-medium">다시 전화할 날</p>
                     <DatePicker value={next} onChange={setNext} placeholder="없음" clearable align="end" triggerClassName="w-48" />
                 </div>
-                {call.script && (
-                    <details className="rounded-lg bg-muted/50 px-3 py-2 text-sm">
-                        <summary className="cursor-pointer text-xs text-muted-foreground">통화 스크립트</summary>
-                        <p className="mt-1.5 whitespace-pre-wrap">{call.script}</p>
-                    </details>
-                )}
             </div>
             <DialogFooter className="border-t border-border/40 px-6 py-4">
                 <Button variant="outline" className="border-border/70" onClick={onClose}>취소</Button>
