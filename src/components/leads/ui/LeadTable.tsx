@@ -1,6 +1,6 @@
 "use client";
 
-import { MessageSquare } from "lucide-react";
+import { MessageSquare, Phone } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
@@ -128,7 +128,68 @@ export function LeadTable({
 
     return (
         <div className={embedded ? "flex flex-col" : "flex min-h-0 flex-1 flex-col"}>
-            <div className={embedded ? "overflow-x-auto" : "min-h-0 flex-1 overflow-auto"}>
+            {!sales && (
+                // 휴대폰 폭: 표 대신 카드 목록 (이름·기업·연락일·최근 댓글이 한 장에 보인다)
+                <div className={cn("md:hidden", !embedded && "min-h-0 flex-1 overflow-auto")}>
+                    {isLoading && records.length === 0 && (
+                        <div className="space-y-2 p-3">
+                            <Skeleton className="h-16 w-full" />
+                            <Skeleton className="h-16 w-full" />
+                        </div>
+                    )}
+                    {!isLoading && records.length === 0 && (
+                        <div className="py-12 text-center text-sm text-muted-foreground">리드가 없습니다.</div>
+                    )}
+                    {records.map((record) => {
+                        const lead = summarizeLead(record, fields);
+                        const late = isUnansweredOver24h(lead.status, record.registeredAt);
+                        const nextRaw = (record.data as Record<string, unknown> | null)?.nextContactAt;
+                        const nextAt = typeof nextRaw === "string" && nextRaw ? kst(nextRaw).slice(5).replace("-", "/") : null;
+                        return (
+                            <div
+                                key={record.id}
+                                role="button"
+                                tabIndex={0}
+                                onClick={() => onSelect(record)}
+                                onKeyDown={(e) => {
+                                    if (e.key === "Enter") onSelect(record);
+                                }}
+                                className={cn("cursor-pointer space-y-1.5 border-b px-3 py-3 active:bg-muted/60", selectedId === record.id && "bg-accent")}
+                            >
+                                <div className="flex items-center justify-between gap-2">
+                                    <div className="min-w-0 truncate text-sm font-medium">{lead.company || lead.contactName || "(기업명 없음)"}</div>
+                                    {!hideStatus && lead.status && <StatusBadge status={lead.status} colors={statusColors} />}
+                                </div>
+                                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                                    <span>{lead.contactName || "-"}</span>
+                                    <span className="tabular-nums">{kst(String(record.registeredAt)).replaceAll("-", ".")}</span>
+                                    {nextAt && <span>다음 연락 {nextAt}</span>}
+                                    {late && <span className="rounded bg-rose-100 px-1 text-[10px] text-rose-700">24h 미응대</span>}
+                                </div>
+                                {lead.request && <div className="line-clamp-2 text-sm text-muted-foreground">{lead.request}</div>}
+                                {record.latestMemo && (
+                                    <div className="flex items-start gap-1.5 text-xs text-muted-foreground">
+                                        <MessageSquare className="mt-0.5 h-3 w-3 shrink-0" />
+                                        <span className="line-clamp-1 flex-1">{record.latestMemo}</span>
+                                        <span className="shrink-0">{record.memoCount ?? 0}</span>
+                                    </div>
+                                )}
+                                {lead.phone && (
+                                    <a
+                                        href={`tel:${lead.phone}`}
+                                        onClick={(e) => e.stopPropagation()}
+                                        className="inline-flex items-center gap-1 text-xs text-primary"
+                                    >
+                                        <Phone className="h-3 w-3" />
+                                        {lead.phone}
+                                    </a>
+                                )}
+                            </div>
+                        );
+                    })}
+                </div>
+            )}
+            <div className={cn(embedded ? "overflow-x-auto" : "min-h-0 flex-1 overflow-auto", !sales && "hidden md:block")}>
                 <table className="w-full min-w-[1240px] table-fixed border-collapse">
                     <colgroup>
                         <col className={sales ? "w-[160px]" : "w-[104px]"} />
