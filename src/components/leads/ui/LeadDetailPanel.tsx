@@ -97,7 +97,7 @@ export function LeadDetailPanel({
                         : split
                           ? // 같은 기업 담당자를 열면 화면 전체 — 왼쪽 절반 지금 리드, 오른쪽 절반 같은 기업 담당자
                             "inset-0"
-                          : "inset-y-0 right-0 w-[46%] min-w-[520px] max-w-[760px] border-l")
+                          : "inset-0 md:left-auto md:w-[46%] md:min-w-[520px] md:max-w-[760px] md:border-l")
                 }
             >
                 {/* 왼쪽(또는 혼자): 지금 고른 리드 */}
@@ -129,7 +129,7 @@ export function LeadDetailPanel({
                     </div>
 
                     <ScrollArea className="min-h-0 flex-1">
-                        <div className="mx-auto max-w-3xl space-y-6 p-6">
+                        <div className="mx-auto max-w-3xl space-y-6 p-4 md:p-6">
                             {sales ? (
                                 <SalesLeadBody
                                     record={record}
@@ -221,7 +221,7 @@ export function LeadDetailPanel({
                     </ScrollArea>
 
                     {!sales && (
-                        <div className="border-t p-3">
+                        <div className="border-t p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
                             <div className="mx-auto max-w-3xl">
                                 <LeadCommentComposer recordId={record.id} onAdded={onCommentAdded} />
                             </div>
