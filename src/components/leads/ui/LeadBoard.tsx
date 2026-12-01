@@ -276,7 +276,7 @@ export function LeadBoard({ workspaceId, partitionId, fields, mode = "lead", ini
                         )}
                     </TabsList>
                 </Tabs>
-                <div className="flex items-center gap-2">
+                <div className="flex w-full items-center gap-2 max-md:flex-wrap md:w-auto">
                     {checkedIds.size > 0 ? (
                         <>
                             <span className="text-sm">{checkedIds.size}건 선택</span>
@@ -301,17 +301,17 @@ export function LeadBoard({ workspaceId, partitionId, fields, mode = "lead", ini
                             </Button>
                         </>
                     ) : (
-                        <span className="text-sm text-muted-foreground">
+                        <span className="shrink-0 whitespace-nowrap text-sm text-muted-foreground">
                             전체 {(tab === ALL && !sales ? allCount.total : list.total).toLocaleString()}건
                         </span>
                     )}
-                    <div className="relative">
+                    <div className="relative min-w-0 flex-1 md:flex-none">
                         <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                         <Input
                             value={searchInput}
                             onChange={(e) => setSearchInput(e.target.value)}
                             placeholder="기업명 · 이름 · 연락처 검색"
-                            className="h-9 w-64 pl-8"
+                            className="h-9 w-full pl-8 md:w-64"
                         />
                     </div>
                     {sales && (
