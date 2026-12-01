@@ -2,13 +2,16 @@ import type { ContactListRow } from "../types";
 
 const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 
-/** 유입경로 — utm(첫 방문) 우선, 없으면 들어온 사이트 주소, 상담창에서 받은 연락처는 "상담창" */
+/** 연락처를 만든 곳 (attributes.source) */
+const SOURCE_LABELS: Record<string, string> = { messenger: "상담창", business_card: "명함", email: "메일" };
+
+/** 유입경로 — utm(첫 방문) 우선, 없으면 들어온 사이트 주소, 없으면 연락처를 만든 곳(상담창·명함·메일) */
 export function contactSource(a: Record<string, unknown>) {
     const utm = [text(a.utmSource), text(a.utmMedium)].filter(Boolean).join(" / ");
     const campaign = text(a.utmCampaign);
     if (utm) return campaign ? `${utm} · ${campaign}` : utm;
     const referrer = text(a.referrer);
-    if (!referrer) return text(a.source) === "messenger" ? "상담창" : "";
+    if (!referrer) return SOURCE_LABELS[text(a.source)] ?? "";
     try {
         return new URL(referrer).hostname.replace(/^www\./, "");
     } catch {

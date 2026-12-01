@@ -6,6 +6,8 @@ test("유입경로는 utm을 먼저, 없으면 들어온 사이트, 상담창 �
     assert.equal(contactSource({ utmSource: "google", utmMedium: "cpc", utmCampaign: "brand" }), "google / cpc · brand");
     assert.equal(contactSource({ referrer: "https://www.naver.com/search?q=1" }), "naver.com");
     assert.equal(contactSource({ source: "messenger" }), "상담창");
+    assert.equal(contactSource({ source: "business_card", companyName: "株式会社" }), "명함");
+    assert.equal(contactSource({ source: "email", mailboxId: 1 }), "메일");
     assert.equal(contactSource({}), "");
 });
 
