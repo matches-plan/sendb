@@ -10,6 +10,8 @@ import {
     alimtalkSendLogs,
     emailSendLogs,
     folders,
+    memos,
+    users,
 } from "@/lib/db";
 import { eq, and, desc, gte, inArray, sql } from "drizzle-orm";
 import { checkTokenAccess, tokenAccessiblePartitions } from "@/lib/auth";
@@ -57,6 +59,19 @@ export const TOOL_DEFINITIONS = [
             type: "object" as const,
             properties: {
                 recordId: { type: "number", description: "레코드 ID" },
+            },
+            required: ["recordId"],
+        },
+    },
+    {
+        name: "list_record_comments",
+        description:
+            "리드(레코드)에 달린 댓글을 최신순으로 조회합니다. kind는 댓글 종류(call 전화 · mail 메일 · meeting 미팅 · sms 문자 · etc 기타, 없으면 null), nextContactAt은 그 댓글에서 정한 다음 연락일입니다.",
+        inputSchema: {
+            type: "object" as const,
+            properties: {
+                recordId: { type: "number", description: "레코드 ID (필수)" },
+                limit: { type: "number", description: "최근 댓글 개수 (최대 200)", default: 50 },
             },
             required: ["recordId"],
         },
@@ -232,6 +247,43 @@ export function createMcpToolHandlers(): Record<string, ToolHandler> {
                 id: record.id, partitionId: record.partitionId, workspaceId: record.workspaceId,
                 integratedCode: record.integratedCode, data: record.data,
                 createdAt: record.createdAt, updatedAt: record.updatedAt,
+            });
+        },
+
+        list_record_comments: async (args, tokenInfo) => {
+            const recordId = typeof args.recordId === "number" ? args.recordId : undefined;
+            if (!recordId) return err("recordId가 필요합니다.");
+            const limit = Math.min(Math.max(typeof args.limit === "number" ? Math.floor(args.limit) : 50, 1), 200);
+
+            const [record] = await db.select({ partitionId: records.partitionId }).from(records)
+                .where(and(eq(records.id, recordId), eq(records.orgId, tokenInfo.orgId))).limit(1);
+            if (!record) return err("레코드를 찾을 수 없습니다.");
+
+            const hasAccess = await checkTokenAccess(tokenInfo, record.partitionId, "read");
+            if (!hasAccess) return err("이 레코드에 대한 접근 권한이 없습니다.");
+
+            const rows = await db
+                .select({
+                    id: memos.id,
+                    content: memos.content,
+                    kind: memos.kind,
+                    attachments: memos.attachments,
+                    nextContactAt: memos.nextContactAt,
+                    createdAt: memos.createdAt,
+                    authorName: users.name,
+                })
+                .from(memos)
+                .leftJoin(users, eq(memos.createdBy, users.id))
+                .where(eq(memos.recordId, recordId))
+                .orderBy(desc(memos.createdAt), desc(memos.id))
+                .limit(limit);
+
+            return ok({
+                recordId,
+                comments: rows.map((m) => ({
+                    ...m,
+                    attachments: (m.attachments ?? []).map((a) => ({ name: a.name, url: a.url, type: a.type, size: a.size })),
+                })),
             });
         },
 

@@ -66,7 +66,7 @@ async function handleJsonRpc(body: unknown, tokenInfo: ApiTokenInfo) {
                     protocolVersion: "2025-03-26",
                     capabilities: { tools: { listChanged: false } },
                     serverInfo: { name: "SalesFlow", version: "1.0.0" },
-                    instructions: "SalesFlow CRM 데이터에 접근하는 MCP 서버입니다. 레코드 조회/생성/수정/삭제, 발송 이력 조회, 통계 조회가 가능합니다.",
+                    instructions: "SalesFlow CRM 데이터에 접근하는 MCP 서버입니다. 레코드 조회/생성/수정/삭제, 리드 댓글 조회, 발송 이력 조회, 통계 조회가 가능합니다.",
                 },
             };
 
