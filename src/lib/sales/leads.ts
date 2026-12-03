@@ -138,3 +138,16 @@ export async function listSalesCompanies(user: User) {
         .map((g) => ({ ...g, workspaceIds: [...g.workspaceIds] }))
         .sort((a, b) => a.name.localeCompare(b.name, "ko"));
 }
+
+/** 영업 리드 추가 — 첫 사업부가 등록 사업부, 나머지는 함께 보는 사업부. 화면과 MCP 공용 (권한 확인은 호출부) */
+export async function createSalesLead(orgId: string, workspaceIds: number[], data: Record<string, unknown>) {
+    const home = workspaceIds[0];
+    const clean = { ...data };
+    delete clean.leadGroupId;
+    const partitionId = await salesPartitionFor(home);
+    const [created] = await db
+        .insert(records)
+        .values({ orgId, workspaceId: home, partitionId, data: { ...clean, workspaceIds } })
+        .returning();
+    return created;
+}

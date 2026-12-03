@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { and, eq, inArray } from "drizzle-orm";
-import { db, records, workspaces } from "@/lib/db";
+import { db, workspaces } from "@/lib/db";
 import { requireWorkspaceCreateAccess } from "@/lib/partition-access";
-import { listSalesLeads, salesPartitionFor } from "@/lib/sales/leads";
+import { createSalesLead, listSalesLeads } from "@/lib/sales/leads";
 import { fail, ok, salesHandler } from "@/lib/sales/http";
 
 // GET: 영업 리드 목록 (?workspaceId=사업부, 없으면 전체 · mine=1 내 담당 · search · page)
@@ -34,13 +34,8 @@ export async function POST(req: NextRequest) {
         const home = wsIds[0];
         const access = await requireWorkspaceCreateAccess(user, home);
         if (!access.ok) return fail(access.error, access.status);
-        const data = b.data && typeof b.data === "object" ? { ...(b.data as Record<string, unknown>) } : {};
-        delete data.leadGroupId;
-        const partitionId = await salesPartitionFor(home);
-        const [created] = await db
-            .insert(records)
-            .values({ orgId: user.orgId, workspaceId: home, partitionId, data: { ...data, workspaceIds: wsIds } })
-            .returning();
+        const data = b.data && typeof b.data === "object" ? (b.data as Record<string, unknown>) : {};
+        const created = await createSalesLead(user.orgId, wsIds, data);
         return ok(created, 201);
     });
 }

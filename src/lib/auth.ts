@@ -278,6 +278,8 @@ export async function authenticateRequest(
 export interface ApiTokenInfo {
     id: number;
     orgId: string;
+    /** 토큰을 만든 사람 — MCP로 남긴 댓글·기록의 작성자 */
+    userId?: string;
     scopes: ApiTokenScope[];
 }
 
@@ -315,7 +317,7 @@ export async function resolveApiToken(tokenStr: string): Promise<ApiTokenInfo | 
             .set({ lastUsedAt: new Date() })
             .where(eq(apiTokens.id, apiToken.id));
 
-        return { id: apiToken.id, orgId: apiToken.orgId, scopes };
+        return { id: apiToken.id, orgId: apiToken.orgId, userId: apiToken.createdBy, scopes };
     } catch (error) {
         console.error("API token resolution error:", error);
         return null;

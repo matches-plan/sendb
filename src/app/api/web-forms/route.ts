@@ -3,7 +3,7 @@ import { db, webForms, webFormFields } from "@/lib/db";
 import { eq, and, count } from "drizzle-orm";
 import { getActiveUserFromNextRequest } from "@/lib/auth";
 import { requirePartitionAccess } from "@/lib/partition-access";
-import { nanoid } from "nanoid";
+import { createWebForm } from "@/lib/web-forms";
 
 export async function GET(req: NextRequest) {
     const user = await getActiveUserFromNextRequest(req);
@@ -68,21 +68,7 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ success: false, error: "웹 폼은 리드관리 파티션으로만 연결할 수 있습니다." }, { status: 400 });
         }
 
-        const slug = nanoid(8);
-
-        const [form] = await db
-            .insert(webForms)
-            .values({
-                orgId: user.orgId,
-                workspaceId: access.partition.workspaceId,
-                partitionId: access.partition.id,
-                name,
-                slug,
-                title,
-                description: description || null,
-                createdBy: user.userId,
-            })
-            .returning();
+        const form = await createWebForm({ orgId: user.orgId, partition: access.partition, name, title, description, createdBy: user.userId });
 
         return NextResponse.json({ success: true, data: form }, { status: 201 });
     } catch (error) {

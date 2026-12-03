@@ -2,6 +2,8 @@ import { NextRequest } from "next/server";
 import { resolveApiToken } from "@/lib/auth";
 import type { ApiTokenInfo } from "@/lib/auth";
 import { createMcpToolHandlers, TOOL_DEFINITIONS } from "@/lib/mcp/tools";
+import { SERVER_INSTRUCTIONS } from "@/lib/mcp/guide";
+import { McpError } from "@/lib/mcp/scope";
 
 export async function POST(req: NextRequest) {
     // ── Auth ──
@@ -65,8 +67,8 @@ async function handleJsonRpc(body: unknown, tokenInfo: ApiTokenInfo) {
                 result: {
                     protocolVersion: "2025-03-26",
                     capabilities: { tools: { listChanged: false } },
-                    serverInfo: { name: "SalesFlow", version: "1.0.0" },
-                    instructions: "SalesFlow CRM 데이터에 접근하는 MCP 서버입니다. 레코드 조회/생성/수정/삭제, 발송 이력 조회, 통계 조회가 가능합니다.",
+                    serverInfo: { name: "SalesFlow", version: "2.0.0" },
+                    instructions: SERVER_INSTRUCTIONS,
                 },
             };
 
@@ -93,6 +95,10 @@ async function handleJsonRpc(body: unknown, tokenInfo: ApiTokenInfo) {
                 const result = await handler(args ?? {}, tokenInfo);
                 return { jsonrpc: "2.0", id: msg.id, result };
             } catch (error) {
+                // 사용자·AI가 고칠 수 있는 안내 오류는 그대로 보여 준다 (서버 로그에 남기지 않는다)
+                if (error instanceof McpError) {
+                    return { jsonrpc: "2.0", id: msg.id, result: { content: [{ type: "text", text: error.message }], isError: true } };
+                }
                 console.error(`MCP tool ${name} error:`, error);
                 return {
                     jsonrpc: "2.0", id: msg.id,

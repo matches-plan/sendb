@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db, webForms, webFormFields } from "@/lib/db";
 import { eq, and, asc } from "drizzle-orm";
-import { InvalidFormFields, saveWebFormFields } from "@/lib/web-form-fields";
+import { InvalidFormFields } from "@/lib/web-form-fields";
+import { updateWebForm } from "@/lib/web-forms";
 import { getActiveUserFromNextRequest } from "@/lib/auth";
 import { requirePartitionAccess } from "@/lib/partition-access";
 
@@ -91,34 +92,12 @@ export async function PUT(
             destination = { partitionId: access.partition.id, workspaceId: access.partition.workspaceId };
         }
 
-        const { updated, updatedFields } = await db.transaction(async (tx) => {
-            await tx.select({ id: webForms.id }).from(webForms).where(eq(webForms.id, formId)).for("update");
-        // 폼 메타데이터 업데이트
-        const [updated] = await tx
-            .update(webForms)
-            .set({
-                ...(name !== undefined && { name }),
-                ...(title !== undefined && { title }),
-                ...(description !== undefined && { description }),
-                ...(completionTitle !== undefined && { completionTitle }),
-                ...(completionMessage !== undefined && { completionMessage }),
-                ...(completionButtonText !== undefined && { completionButtonText }),
-                ...(completionButtonUrl !== undefined && { completionButtonUrl }),
-                ...(coverImageUrl !== undefined && { coverImageUrl }),
-                ...(coverColor !== undefined && { coverColor }),
-                ...(defaultValues !== undefined && { defaultValues }),
-                ...(isActive !== undefined && { isActive }),
-                ...(destination ?? {}),
-                updatedAt: new Date(),
-            })
-            .where(eq(webForms.id, formId))
-            .returning();
-
-            const updatedFields = fields === undefined
-                ? await tx.select().from(webFormFields).where(eq(webFormFields.formId, formId)).orderBy(asc(webFormFields.sortOrder))
-                : await saveWebFormFields(tx, formId, fields);
-            return { updated, updatedFields };
-        });
+        const { updated, updatedFields } = await updateWebForm(formId, {
+            name, title, description,
+            completionTitle, completionMessage, completionButtonText, completionButtonUrl,
+            coverImageUrl, coverColor, defaultValues, isActive,
+            ...(destination ?? {}),
+        }, fields);
 
         return NextResponse.json({
             success: true,

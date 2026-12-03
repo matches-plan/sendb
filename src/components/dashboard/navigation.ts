@@ -62,7 +62,6 @@ export const navGroups: Array<{ group?: string; items: NavItem[] }> = [
         items: [
             { href: "/tracker", label: "트래커", icon: Activity },
             { href: "/logs", label: "발송 이력", icon: History },
-            { href: "/crm", label: "고객 여정", icon: BarChart3 },
         ],
     },
     {

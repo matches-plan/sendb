@@ -17,10 +17,20 @@ import { createRecord, toRecordCreatePartition } from "@/lib/record-create";
 
 import { ok, err, type ToolHandler } from "./types";
 import { TRACKER_TOOL_DEFINITIONS, createTrackerToolHandlers } from "./tracker-tools";
+import { GUIDE_TOOL_DEFINITIONS, createGuideToolHandlers } from "./guide-tools";
+import { LEAD_TOOL_DEFINITIONS, createLeadToolHandlers } from "./lead-tools";
+import { PROSPECT_TOOL_DEFINITIONS, createProspectToolHandlers } from "./prospect-tools";
+import { COLDMAIL_TOOL_DEFINITIONS, createColdmailToolHandlers } from "./coldmail-tools";
+import { SALES_FORM_TOOL_DEFINITIONS, createSalesFormToolHandlers } from "./sales-form-tools";
+import { CUSTOMER_TOOL_DEFINITIONS, createCustomerToolHandlers } from "./customer-tools";
+import { requireRecord } from "./scope";
+import { updateRecordData } from "@/lib/record-update";
 
 // ── Tool Definitions (for tools/list) ──
 
 export const TOOL_DEFINITIONS = [
+    ...GUIDE_TOOL_DEFINITIONS,
+    ...LEAD_TOOL_DEFINITIONS,
     {
         name: "list_workspaces",
         description: "워크스페이스 목록을 조회합니다.",
@@ -28,7 +38,7 @@ export const TOOL_DEFINITIONS = [
     },
     {
         name: "list_partitions",
-        description: "파티션 목록을 조회합니다. workspaceId로 필터링할 수 있습니다.",
+        description: "파티션 목록을 조회합니다. category: cold=리드젠(콜드메일 대상), lead=리드관리, sales=영업. workspaceId로 필터링할 수 있습니다.",
         inputSchema: {
             type: "object" as const,
             properties: {
@@ -75,7 +85,7 @@ export const TOOL_DEFINITIONS = [
     },
     {
         name: "update_record",
-        description: "레코드를 수정합니다. 전달된 필드만 업데이트됩니다.",
+        description: "레코드 data를 수정합니다. 전달된 필드만 바뀌고 변경 이력이 남습니다(자동 알림톡·메일은 돌지 않음). 리드의 상태·담당자·다음 연락일은 update_lead를 쓰세요.",
         inputSchema: {
             type: "object" as const,
             properties: {
@@ -87,7 +97,7 @@ export const TOOL_DEFINITIONS = [
     },
     {
         name: "delete_record",
-        description: "레코드를 삭제합니다.",
+        description: "레코드를 삭제합니다. 리드관리·영업 레코드는 댓글 히스토리가 함께 지워지므로 MCP로 지울 수 없습니다(화면에서).",
         inputSchema: {
             type: "object" as const,
             properties: {
@@ -128,6 +138,10 @@ export const TOOL_DEFINITIONS = [
         inputSchema: { type: "object" as const, properties: {} },
     },
     ...TRACKER_TOOL_DEFINITIONS,
+    ...PROSPECT_TOOL_DEFINITIONS,
+    ...COLDMAIL_TOOL_DEFINITIONS,
+    ...SALES_FORM_TOOL_DEFINITIONS,
+    ...CUSTOMER_TOOL_DEFINITIONS,
 ];
 
 // ── Tool Handlers ──
@@ -168,6 +182,7 @@ export function createMcpToolHandlers(): Record<string, ToolHandler> {
                     name: partitions.name,
                     workspaceId: partitions.workspaceId,
                     workspaceName: workspaces.name,
+                    category: partitions.category,
                     folderId: partitions.folderId,
                     folderName: folders.name,
                     createdAt: partitions.createdAt,
@@ -273,29 +288,26 @@ export function createMcpToolHandlers(): Record<string, ToolHandler> {
         },
 
         update_record: async (args, tokenInfo) => {
-            const recordId = args.recordId as number;
             const data = args.data as Record<string, unknown>;
-
-            const [record] = await db.select().from(records)
-                .where(and(eq(records.id, recordId), eq(records.orgId, tokenInfo.orgId))).limit(1);
-            if (!record) return err("레코드를 찾을 수 없습니다.");
-
-            const hasAccess = await checkTokenAccess(tokenInfo, record.partitionId, "update");
-            if (!hasAccess) return err("레코드 수정 권한이 없습니다.");
-
-            const mergedData = { ...(record.data as Record<string, unknown>), ...data };
-            const [updated] = await db.update(records)
-                .set({ data: mergedData, updatedAt: new Date() })
-                .where(eq(records.id, recordId)).returning();
-
+            if (!data || typeof data !== "object" || Array.isArray(data)) return err("수정할 데이터(data)가 필요합니다.");
+            const { record, partition, category } = await requireRecord(tokenInfo, args.recordId, "update");
+            if (category === "lead" && ["status", "owner", "nextContactAt"].some((k) => k in data)) {
+                return err("리드의 상태·담당자·다음 연락일은 update_lead로 바꾸세요 (허용된 값인지 확인합니다).");
+            }
+            // MCP 수정은 on_update 자동 발송(알림톡·메일)을 돌리지 않는다
+            const updated = await updateRecordData({ existing: record, partition, data, actorId: tokenInfo.userId ?? null, skipTriggers: true });
             return ok({ id: updated.id, data: updated.data, updatedAt: updated.updatedAt });
         },
 
         delete_record: async (args, tokenInfo) => {
             const recordId = args.recordId as number;
-            const [record] = await db.select({ partitionId: records.partitionId }).from(records)
+            const [record] = await db.select({ partitionId: records.partitionId, category: partitions.category }).from(records)
+                .innerJoin(partitions, eq(partitions.id, records.partitionId))
                 .where(and(eq(records.id, recordId), eq(records.orgId, tokenInfo.orgId))).limit(1);
             if (!record) return err("레코드를 찾을 수 없습니다.");
+            if (record.category === "lead" || record.category === "sales") {
+                return err("리드관리·영업 레코드는 댓글 히스토리가 함께 지워져 MCP로 삭제할 수 없습니다. 화면에서 지워 주세요.");
+            }
 
             const hasAccess = await checkTokenAccess(tokenInfo, record.partitionId, "delete");
             if (!hasAccess) return err("레코드 삭제 권한이 없습니다.");
@@ -431,5 +443,11 @@ export function createMcpToolHandlers(): Record<string, ToolHandler> {
             });
         },
         ...createTrackerToolHandlers(),
+        ...createGuideToolHandlers(),
+        ...createLeadToolHandlers(),
+        ...createProspectToolHandlers(),
+        ...createColdmailToolHandlers(),
+        ...createSalesFormToolHandlers(),
+        ...createCustomerToolHandlers(),
     };
 }
